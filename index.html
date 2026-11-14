@@ -146,7 +146,7 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,compareText,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
@@ -271,7 +271,9 @@ const nm=id=>esc(PL[id]?.name);
 const winner=()=>winOf(ls());
 const arr=v=>!v?[]:Array.isArray(v)?v.filter(x=>x!=null):Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]);
 /* Contexto que reciben las fichas para decidir a quién puede elegir cada jugador. */
-const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,noRepeat:!!CFGR.docNoRepeat});
+const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,noRepeat:!!CFGR.docNoRepeat,dead:ls().filter(x=>!x.alive)});
+/* ¿Ya gastó todas sus acciones de un solo uso (por ejemplo, las dos pociones de la Bruja)? */
+const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c]));
 /* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
 const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
 /* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
@@ -596,10 +598,11 @@ function drawPlayer(){
   const linkCard=only=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&(!only||t===only)).map(([t,o])=>{const L=LINKS[t],r=R[(p.linkRoles||{})[t]];return `<div class="card">${L.ic} Tu ${L.n} es <b>${nm(o)}</b>.${L.showRole&&r?` Su rol: <b>${r.ic} ${r.n}</b>.`:''}</div>`}).join('');
   const lovCard=linkCard();
   const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
+  const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
   /* La carta es lo único que muestra datos del rol: se abre a pedido y se oculta sola. */
   const backFace=b=>b?'<button class="cardbtn" id="oc"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></button>':'<div class="cardbtn face fr"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></div>';
-  const panel=x=>`<div class="role"><div class="ic">${rl.ic}</div><h2>${rl.n}</h2><p>${rl.desc}</p>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
+  const panel=x=>`<div class="role"><div class="ic">${rl.ic}</div><h2>${rl.n}</h2><p>${rl.desc}</p>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:''}${wolvesKnown.length?`<p>Los lobos son: <b>${esc(wolvesKnown.join(', '))}</b></p>`:''}${rl.night&&rl.night.effect==='witch'?`<p>🧪 Poción de vida: <b>${(p.spent||{}).heal?'usada':'disponible'}</b> · ☠️ Poción de muerte: <b>${(p.spent||{}).kill?'usada':'disponible'}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
   /* Abierta: dorso y rol apilados, girados para mostrar el rol. Cerrándose: el mismo par gira de vuelta. Cerrada: solo el dorso. */
   const cardView=x=>{
     const anim=Date.now()-cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
@@ -621,21 +624,31 @@ function drawPlayer(){
   if(ph==='night'){
     /* Mientras se llama a un turno, TODOS los vivos ven una grilla con el mismo aspecto: quien tiene el rol actúa de verdad
        y el resto marca a quién sospecha. Así el gesto de tocar el celular no delata a nadie. */
-    const nc=rl.night,wake=S.step&&S.step.startsWith('wake_')?S.step.slice(5):null,step=!!S.step&&!wake,grp=!!(nc&&nc.group);
-    const mine=step&&actsIn(p.role,S.step)&&!(nc.once&&p.used),done=ACT[me]&&ACT[me].key===S.key;
+    const wake=S.step&&S.step.startsWith('wake_')?S.step.slice(5):null,step=!!S.step&&!wake;
+    /* Configuración con la que actúa en este turno (la propia, o la de la manada si se suma a ella). */
+    const nc=step?stepCfg(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
+    const mine=!!nc&&!(nc.once&&p.used)&&!exhausted(nc,spent),done=ACT[me]&&ACT[me].key===S.key;
     const fake=step&&!mine&&!(SUS[me]||{})[S.key];
     const grid=(sub,opts,extra='',hl=null)=>show(`<div class="orb sm"></div><h2 class="c">Es de noche</h2><p class="sub c">${sub}</p>${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${x.id===hl?' class="on"':''}>${esc(x.name)}</button>`).join('')}</div>${extra}`);
     if(mine&&(grp||!done)){
-      let sub=nc.ask,opts=nc.targets(me,A,ctxOf(p));
+      let sub=nc.ask,opts=nc.options?nc.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
+      /* Bruja: ve a la víctima de los lobos y elige una poción (o ninguna). */
+      if(nc.effect==='witch'){
+        const v=p.victim;
+        sub=(v&&PL[v]?`Esta noche los lobos atacaron a <b>${nm(v)}</b>.`:'Esta noche los lobos no atacaron a nadie.')+(spent.kill?'':' Tocá un nombre para usar la poción de muerte.');
+        if(spent.kill)opts=[];
+        if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">🧪 Usar la poción de vida en ${nm(v)}</button>`;
+        extra+='<button class="btn alt" id="no">No usar pociones</button>';
+      }
       if(CFGR.docNoRepeat&&p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=` Esta noche no podés repetir a ${nm(p.last)}.`;
       if(nc.pick===2){opts=opts.filter(x=>x.id!==sel[0]);if(sel.length)sub+=` Primero: <b>${nm(sel[0])}</b>.`}
-      let extra='';
       /* La manada ve en vivo el voto de cada integrante y puede cambiar el suyo hasta coincidir. */
       if(grp&&(p.mates||[]).length){
         const pk=Object.entries(PACK).filter(([id,v])=>v&&v.key===S.key&&PL[id]);
-        extra=`<div class="card"><h2>Votos de la manada</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?'Vos':nm(id)}</span><b>${nm(v.t)}</b></div>`).join(''):'<p class="sub">Todavía nadie eligió.</p>'}<p class="sub">Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.</p></div>`;
+        extra+=`<div class="card"><h2>Votos de la manada</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?'Vos':nm(id)}</span><b>${nm(v.t)}</b></div>`).join(''):'<p class="sub">Todavía nadie eligió.</p>'}<p class="sub">Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.</p></div>`;
       }
       if(nc.optional)extra+='<button class="btn" id="no">No hacer nada</button>';
+      else if(!opts.length&&nc.effect!=='witch'){sub+=' No hay a quién elegir esta noche.';extra+='<button class="btn" id="no">Continuar</button>'}
       grid(sub,opts,extra,grp&&done?ACT[me].t:null);
       const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
@@ -644,6 +657,7 @@ function drawPlayer(){
         else act(t);
       });
       on('no',()=>{sel=[];act('none')});
+      on('hl',()=>act('heal'));
       return;
     }
     if(fake){
@@ -720,7 +734,16 @@ async function addBots(n){
   await update(ref(db),u);
 }
 function botChoice(b){
-  const nc=R[b.role].night,A=alive();
+  const nc=stepCfg(b.role,S.step),A=alive();
+  if(!nc)return 'none';
+  if(nc.options)return pick(nc.options).id;
+  /* Bruja: a veces salva a la víctima, a veces envenena a alguien, casi siempre guarda las pociones. */
+  if(nc.effect==='witch'){
+    const sp=b.spent||{},v=b.victim,x=Math.random();
+    if(v&&!sp.heal&&x<.35)return 'heal';
+    if(!sp.kill&&x>.8){const o=nc.targets(b.id,A,ctxOf(b));if(o.length)return pick(o).id}
+    return 'none';
+  }
   /* En la manada, si un compañero ya votó, lo sigue (así llegan a un acuerdo). */
   if(nc.group){const m=ls().find(x=>x.id!==b.id&&actsIn(x.role,S.step)&&ACT[x.id]?.key===S.key);if(m)return ACT[m.id].t}
   const opts=nc.targets(b.id,A,ctxOf(b));if(!opts.length)return 'none';
@@ -739,8 +762,8 @@ function botTick(){
   bots.filter(b=>!b.alive&&b.shoot&&!b.shootT).forEach(b=>later('h'+b.id+S.key,()=>{const t=pick(alive());if(t)bput(`players/${b.id}/shootT`,t.id)}));
   if(S.phase==='night'&&S.step&&S.key&&!S.step.startsWith('wake_')){
     bots.filter(b=>b.alive).forEach(b=>{
-      const nc=R[b.role]?.night;
-      if(actsIn(b.role,S.step)&&!(nc.once&&b.used)){
+      const nc=stepCfg(b.role,S.step);
+      if(nc&&!(nc.once&&b.used)&&!exhausted(nc,b.spent)){
         if(ACT[b.id]?.key===S.key)return;
         later('a'+S.key+b.id,()=>{if(!S||S.key===undefined)return;const v=botChoice(b);bput(`act/${b.id}`,{key:S.key,t:v});if(R[b.role].pack)bput(`pack/${b.id}`,{key:S.key,t:v})});
       }else if(!(SUS[b.id]||{})[S.key]){
@@ -780,7 +803,11 @@ async function syncSecrets(){
     /* Rol de cada vinculado, para los vínculos que lo muestran (amantes). */
     const lr=Object.fromEntries(Object.entries(x.links||{}).filter(([t,o])=>LINKS[t]?.showRole&&P(o)).map(([t,o])=>[t,P(o).role]));
     u[b+'linkRoles']=Object.keys(lr).length?lr:null;
-    u[b+'used']=U[x.role]?true:null;
+    u[b+'used']=U[x.role]===true?true:null;
+    /* Acciones de un solo uso por separado (pociones): mem/used/{rol} = {heal:true,...} */
+    u[b+'spent']=U[x.role]&&typeof U[x.role]==='object'?U[x.role]:null;
+    /* Quien ve a la manada sin ser parte (Esbirro). */
+    u[b+'wolves']=R[x.role]?.seesPack?(pk.length?pk:null):null;
     u[b+'last']=LA[x.role]||null;
   });
   await update(ref(db),u);
@@ -850,6 +877,7 @@ async function kill(list){
     const {id,why:w,cause}=q.shift(),p=P(id);
     if(!p||!p.alive)continue;
     await put(`players/${id}/alive`,false);
+    if(cause==='lynch')await put(`players/${id}/lynched`,true);
     let tx=w(p.name);
     if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx+=` Era ${R[p.role].n}.`}
     out.push(tx);killed.push({name:p.name,text:tx});log(`☠️ ${tx}${CFGR.reveal?'':` (era ${R[p.role].n})`}`);
@@ -879,12 +907,23 @@ async function kill(list){
   return out;
 }
 
+/* Cambia el rol de un jugador en el momento y le avisa en privado (con sus compañeros, si entra a la manada). */
+async function setRole(id,role,note){
+  await put(`secret/${id}/role`,role);await syncSecrets();
+  await put(`secret/${id}/note`,note+(R[role]?.pack?` Tus compañeros: ${packNames(id)||'ninguno'}.`:''));
+}
+
 /* Un turno de la noche: llama al rol, espera su acción (con tiempo límite), la registra y lo despide.
    Si el rol es de grupo (manada), votan juntos y cuenta la mayoría; si no, cada copia del rol actúa por separado.
    Devuelve los tipos de vínculo creados en este turno, para despertar a los vinculados. */
 async function runStep(N,k,q){
   const r=R[k].night,key=N+k,grp=!!r.group,used=MEM.used||{};
-  const live=alive().filter(p=>actsIn(p.role,k)&&!(R[p.role].night.once&&used[p.role]));
+  const live=alive().filter(p=>{const c=stepCfg(p.role,k);return c&&!(c.once&&used[p.role]===true)&&!exhausted(c,used[p.role])});
+  /* Bruja: antes de despertarla, se le avisa a quién atacaron los lobos esta noche. */
+  if(r.effect==='witch'){
+    const vic=q.filter(e=>e.type==='kill'&&R[e.by]?.pack).map(e=>e.t)[0]||null;
+    for(const w of live)await put(`secret/${w.id}/victim`,vic);
+  }
   const open=`${r.call}, ${r.plural?'abran':'abre'} los ojos.`,close=`${r.call}, ${r.plural?'cierren':'cierra'} los ojos.`;
   const lim=live.length?turnLimit():0,wakes=[];
   let to=false;
@@ -908,11 +947,11 @@ async function runStep(N,k,q){
       const ids=unit.map(x=>x.id),eff=r.effect;
       const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
       if(isBlocked(q,ids)){
-        log(`${R[k].ic} ${R[k].n} fue bloqueado esta noche.`);
+        log(`${R[k].ic} ${R[k].n}: lo bloquearon esta noche.`);
         if(eff==='inspect')infos.push([ids[0],'Esta noche no pudiste ver nada.']);
         continue;
       }
-      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].ic} ${R[k].n} decidió no hacer nada.`);continue}
+      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].ic} ${R[k].n}: no hizo nada esta noche.`);continue}
       if(r.once)q.push({type:'used',by:k});
       if(eff==='link'){
         /* Dos objetivos: quedan vinculados entre sí. Uno: quien actúa queda vinculado a su objetivo. */
@@ -925,6 +964,23 @@ async function runStep(N,k,q){
       }else if(eff==='inspect'){
         const tp=P(t);
         if(tp){const txt=inspectText(tp.name,tp,r.reveal);log(`${r.chron(tp.name)} Resultado: ${txt}`);infos.push([ids[0],txt])}
+      }else if(eff==='compare'){
+        const [a,b]=t.map(P);
+        if(a&&b){const txt=compareText(a.name,a,b.name,b);log(`${r.chron(nmT(t))} Resultado: ${txt}`);infos.push([ids[0],txt])}
+      }else if(eff==='choose'){
+        /* Elegir entre opciones (Perro lobo): la opción convierte al jugador en un rol. */
+        const op=(r.options||[]).find(o=>o.id===t);
+        if(op){log(r.chron(op.label.replace(/^\S+\s/,'')));await setRole(ids[0],op.role,`Elegiste: ${op.label.replace(/^\S+\s/,'')}. Ahora sos ${R[op.role].n}.`)}
+      }else if(eff==='copy'){
+        /* Copiar el rol de otro (Doble). */
+        const tp=P(t);
+        if(tp){log(`${r.chron(tp.name)} Ahora es ${R[tp.role].n}.`);await setRole(ids[0],tp.role,`Copiaste a ${tp.name}: ahora sos ${R[tp.role].n}.`)}
+      }else if(eff==='witch'){
+        /* Bruja: 'heal' = poción de vida sobre la víctima; un id = poción de muerte sobre esa persona. Cada poción, una vez. */
+        const sp=(MEM.used||{})[unit[0].role]||{},vic=(SEC[ids[0]]||{}).victim;
+        if(t==='heal'){
+          if(vic&&!sp.heal){log(`🧪 La Bruja usó la poción de vida en ${nmT(vic)}.`);q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
+        }else if(!sp.kill){log(`☠️ La Bruja usó la poción de muerte en ${nmT(t)}.`);q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
       }else{log(r.chron(nmT(t)));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
     }
     /* Resultados de investigaciones: cada uno ve el suyo unos segundos. */
@@ -935,6 +991,7 @@ async function runStep(N,k,q){
     }
   }else await nap(4000+Math.random()*3000);
   clearTimeout(tt);
+  if(r.effect==='witch')for(const w of live)await put(`secret/${w.id}/victim`,null);
   await put('s',{phase:'night',n:N,msg:close});await say(close);await nap(2000);
   return wakes;
 }
@@ -970,7 +1027,8 @@ async function night(N){
   /* Resolución pura (engine.js) y aplicación de sus resultados. */
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,MEM.hits||{});
   const u={[`rooms/${code}/mem/last`]:Object.fromEntries(q.filter(e=>e.by&&typeof e.t==='string').map(e=>[e.by,e.t])),[`rooms/${code}/mem/hits`]:s.hits};
-  q.filter(e=>R[e.by]?.night?.once).forEach(e=>u[`rooms/${code}/mem/used/${e.by}`]=true);
+  q.filter(e=>R[e.by]?.night?.once&&!e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}`]=true);
+  q.filter(e=>e.type==='used'&&e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}/${e.charge}`]=true);
   Object.entries(s.roles).forEach(([id,r])=>{if(roles[id]!==r)u[`rooms/${code}/secret/${id}/role`]=r});
   await update(ref(db),u);
   await syncSecrets();
@@ -984,6 +1042,7 @@ async function night(N){
   }
   for(const [t,g] of s.guarded)log(`🛡️ ${PL[g].name} recibió el ataque dirigido a ${PL[t].name}.`);
   s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(`✨ ${PL[id].name} sobrevivió al ataque gracias a la protección.`));
+  for(const id of s.immune)log(`🔪 ${PL[id].name} fue atacado, pero el ataque no le hizo nada.`);
   for(const id of s.resisted){log(`💪 ${PL[id].name} resistió el ataque.`);await put(`secret/${id}/note`,'Esta noche te atacaron, pero resististe.')}
   killed=[];
   const out=await kill(s.dead.map(d=>({id:d.id,why:R[d.by]?.night?.killText||(n=>`${n} murió durante la noche.`),cause:'night'})));
@@ -1053,7 +1112,7 @@ async function day(msg,N){
 async function rematch(){
   const u={},b=`rooms/${code}/`,now=Date.now();
   ['secret','act','dact','sus','pack','vote','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
-  Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null});
+  Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[`roomIdx/${code}`]=now;u[b+'s']={phase:'lobby'};
   skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;LOG=[];BOTQ.clear();
   await update(ref(db),u);
