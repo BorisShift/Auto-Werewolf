@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,inspectText,resolveNight,
-  deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount,weight,balance} from '../engine.js';
+  deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount,weight,balance,
+  stepCfg,compareText} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
 const fixed=v=>()=>v;
@@ -15,13 +16,15 @@ function withRole(key,ficha,fn){R[key]=ficha;try{fn()}finally{delete R[key]}}
 test('todas las fichas tienen nombre, ícono, descripción y equipo', ()=>{
   for(const [k,r] of Object.entries(R)){
     assert.ok(r.n&&r.ic&&r.desc,`${k} incompleta`);
-    assert.ok(['aldea','lobos','solo'].includes(r.team),`${k} sin equipo válido`);
+    assert.ok(['aldea','lobos','solo','neutral'].includes(r.team),`${k} sin equipo válido`);
     assert.equal(typeof r.w,'number',`${k} sin peso de balance (w)`);
+    if(r.joins)for(const j of r.joins)assert.ok(R[j]?.night,`${k} se suma a un turno inexistente`);
     if(r.night){
       assert.equal(typeof r.night.targets,'function',`${k} sin targets`);
       assert.ok(r.night.call&&r.night.ask,`${k} sin textos`);
       if(r.night.effect==='link')assert.ok(LINKS[r.night.link],`${k} usa un vínculo inexistente`);
-      if(r.night.effect==='kill')assert.equal(typeof r.night.killText,'function',`${k} sin killText`);
+      if(r.night.effect==='kill'||r.night.effect==='witch')assert.equal(typeof r.night.killText,'function',`${k} sin killText`);
+      if(r.night.effect==='choose')assert.ok(r.night.options.every(o=>R[o.role]),`${k} con una opción a un rol inexistente`);
     }
   }
 });
@@ -279,4 +282,104 @@ test('balance: suma de pesos del mazo', ()=>{
   assert.equal(weight('inexistente'),0);
   /* 2 lobos (-12) + vidente (7) + doctor (4) + 3 aldeanos (3) = 2 */
   assert.equal(balance(['lobo','lobo','vidente','doctor','aldeano','aldeano','aldeano']),2);
+});
+
+/* ---------- Roles de la primera ampliación ---------- */
+
+test('Alcalde: su voto vale doble', ()=>{
+  const A=[p('m','alcalde'),p('a','aldeano'),p('b','aldeano'),p('c','aldeano')];
+  assert.equal(voteWeight(A[0]),2);
+  assert.equal(voteResult({m:1},A).out,false);
+  assert.equal(voteResult({m:1,a:1},A).out,true);
+});
+
+test('Tonto del pueblo: sobrevive a la primera votación, revelado y sin voto', ()=>{
+  const o=lynchOutcome(p('t','tonto'));
+  assert.equal(o.dies,false);
+  assert.ok(o.reveal&&o.noVote);
+  assert.equal(lynchOutcome(p('t','tonto',true,{spared:true})).dies,true);
+});
+
+test('Anciano: resiste el primer ataque y muere con el segundo', ()=>{
+  const q=[{type:'kill',t:'v',prio:30,by:'lobo'}];
+  const n1=resolveNight(q,{l:'lobo',v:'anciano'});
+  assert.deepEqual(n1.resisted,['v']);
+  assert.deepEqual(n1.dead,[]);
+  assert.deepEqual(resolveNight(q,{l:'lobo',v:'anciano'},n1.hits).dead,[{id:'v',by:'lobo'}]);
+});
+
+test('Guardaespaldas: muere en lugar de su protegido y no puede cuidarse a sí mismo', ()=>{
+  const r=resolveNight([{type:'guard',t:'v',prio:10,who:['g'],by:'guardaespaldas'},{type:'kill',t:'v',prio:30,by:'lobo'}],{l:'lobo',v:'vidente',g:'guardaespaldas'});
+  assert.deepEqual(r.dead,[{id:'g',by:'lobo'}]);
+  assert.deepEqual(R.guardaespaldas.night.targets('g',[p('g','guardaespaldas'),p('v','vidente')]).map(x=>x.id),['v']);
+});
+
+test('Vidente aprendiz: ve el bando, no el rol', ()=>{
+  assert.equal(R.aprendiz.night.reveal,'team');
+  assert.equal(inspectText('Leo',p('l','lobo'),R.aprendiz.night.reveal),'Leo es de los lobos.');
+});
+
+test('Bruja: dos pociones, envenena con su propio anuncio', ()=>{
+  assert.deepEqual(R.bruja.night.charges,['heal','kill']);
+  const r=resolveNight([{type:'kill',t:'x',prio:35,by:'bruja'}],{b:'bruja',x:'aldeano'});
+  assert.deepEqual(r.dead,[{id:'x',by:'bruja'}]);
+  assert.match(R.bruja.night.killText('Ana'),/envenenado/);
+  /* poción de vida = protección de la víctima de los lobos */
+  assert.deepEqual(resolveNight([{type:'protect',t:'x',prio:10,by:'bruja'},{type:'kill',t:'x',prio:30,by:'lobo'}],{l:'lobo',x:'aldeano'}).dead,[]);
+});
+
+test('Médium: solo puede elegir muertos', ()=>{
+  const dead=[p('d','vidente',false)];
+  assert.deepEqual(R.medium.night.targets('m',[p('m','medium')],{dead}).map(x=>x.id),['d']);
+  assert.deepEqual(R.medium.night.targets('m',[p('m','medium')],{}),[]);
+});
+
+test('Detective: compara bandos respetando disfraces', ()=>{
+  assert.equal(compareText('A',p('a','aldeano'),'B',p('b','vidente')),'A y B son del mismo bando.');
+  assert.equal(compareText('A',p('a','aldeano'),'L',p('l','lobo')),'A y L son de bandos distintos.');
+  /* el Esbirro parece aldeano */
+  assert.equal(compareText('A',p('a','aldeano'),'E',p('e','esbirro')),'A y E son del mismo bando.');
+});
+
+test('Esbirro: gana con los lobos, no impide que gane la aldea y el agua bendita no lo mata', ()=>{
+  assert.equal(winner([p('l','lobo'),p('e','esbirro'),p('a','aldeano')]),'lobos');
+  assert.equal(winner([p('l','lobo',false),p('e','esbirro'),p('a','aldeano')]),'aldea');
+  assert.equal(winner([p('l','lobo'),p('e','esbirro'),p('a','aldeano'),p('b','aldeano'),p('c','aldeano')]),null);
+  assert.equal(DAYFX.holy(p('c','cura'),p('e','esbirro')).dies,'c');
+  assert.equal(inspectText('Eva',p('e','esbirro')),'Eva es Aldeano.');
+});
+
+test('Lobo vidente: ataca con la manada y además investiga en su turno', ()=>{
+  assert.ok(actsIn('lobo_vidente','lobo'));
+  assert.ok(actsIn('lobo_vidente','lobo_vidente'));
+  assert.equal(stepCfg('lobo_vidente','lobo'),R.lobo.night);
+  assert.equal(stepCfg('lobo_vidente','lobo_vidente').effect,'inspect');
+  assert.deepEqual(nightSteps(new Set(['lobo','lobo_vidente']),2),['lobo','lobo_vidente']);
+  assert.equal(DAYFX.holy(p('c','cura'),p('w','lobo_vidente')).dies,'w');
+});
+
+test('Asesino en serie: inmune a los lobos, bloquea la victoria de los demás y gana con un rival', ()=>{
+  assert.deepEqual(resolveNight([{type:'kill',t:'k',prio:30,by:'lobo'}],{l:'lobo',k:'asesino'}).dead,[]);
+  assert.deepEqual(resolveNight([{type:'kill',t:'l',prio:32,by:'asesino'}],{l:'lobo',k:'asesino'}).dead,[{id:'l',by:'asesino'}]);
+  assert.equal(winner([p('k','asesino'),p('l','lobo'),p('a','aldeano')]),null);
+  assert.equal(winner([p('k','asesino'),p('a','aldeano')]),'asesino');
+  assert.equal(winner([p('k','asesino',false),p('a','aldeano')]),'aldea');
+});
+
+test('Curtidor: gana si lo eliminan por votación; si no, no impide nada', ()=>{
+  assert.equal(winner([p('t','curtidor',false,{lynched:true}),p('l','lobo'),p('a','aldeano'),p('b','aldeano')]),'curtidor');
+  assert.equal(winner([p('t','curtidor'),p('a','aldeano')]),'aldea');
+  assert.equal(winner([p('t','curtidor',false),p('a','aldeano')]),'aldea');
+});
+
+test('Perro lobo y Doble: actúan solo la primera noche, antes que todos', ()=>{
+  const present=new Set(['perro','doble','lobo','cupido']);
+  assert.deepEqual(nightSteps(present,1),['doble','perro','cupido','lobo']);
+  assert.deepEqual(nightSteps(present,2),['lobo']);
+  assert.deepEqual(R.perro.night.options.map(o=>o.role),['aldeano','lobo']);
+});
+
+test('checkSetup cuenta todo el bando de los lobos', ()=>{
+  assert.match(checkSetup(6,2,['esbirro']),/menos de la mitad/);
+  assert.equal(checkSetup(7,2,['esbirro']),null);
 });
