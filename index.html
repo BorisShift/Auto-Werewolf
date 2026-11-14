@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-title" content="Lobos">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--fg:#2b2233;--mut:#6f6377;--card:rgba(255,250,240,.78);--bd:rgba(90,55,45,.2);--ac:#8a2f3d;--ac2:#c9953c;--acf:#fff8f0;--glow:rgba(201,149,60,.32);--rd:#a32d2d;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-body[data-ph="night"]{--fg:#efe9ff;--mut:#a79fc4;--card:rgba(34,27,62,.74);--bd:rgba(190,170,255,.2);--ac:#f2c867;--ac2:#a48bff;--acf:#1d1404;--glow:rgba(242,200,103,.3);--rd:#f09595}
+:root{--pane:#fbf5ea;--fg:#2b2233;--mut:#6f6377;--card:rgba(255,250,240,.78);--bd:rgba(90,55,45,.2);--ac:#8a2f3d;--ac2:#c9953c;--acf:#fff8f0;--glow:rgba(201,149,60,.32);--rd:#a32d2d;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body[data-ph="night"]{--pane:#1d1638;--fg:#efe9ff;--mut:#a79fc4;--card:rgba(34,27,62,.74);--bd:rgba(190,170,255,.2);--ac:#f2c867;--ac2:#a48bff;--acf:#1d1404;--glow:rgba(242,200,103,.3);--rd:#f09595}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;color:var(--fg);background:transparent;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
@@ -64,7 +64,7 @@ input{width:100%;margin-top:10px;backdrop-filter:blur(8px)}
 .cardbtn span{font:700 22px Cinzel,Georgia,serif;letter-spacing:.08em}.cardbtn small{color:var(--mut)}
 @keyframes sh{50%{box-shadow:0 0 42px var(--glow)}}
 .role{margin-top:18px;padding:22px 18px;text-align:center;border-radius:20px;border:1px solid var(--ac);background:var(--card);backdrop-filter:blur(10px);box-shadow:0 0 36px var(--glow)}
-.role .ic{font-size:54px}.role button{margin-top:10px}.role .btn{margin-top:14px}
+.role .emb{margin:0 auto 10px}.role button{margin-top:10px}.role .btn{margin-top:14px}
 @keyframes pop{from{transform:scale(.92);opacity:0}}
 .ghost{font-size:64px;text-align:center;margin-top:30px;animation:fl 3s ease-in-out infinite}
 @keyframes fl{50%{transform:translateY(-10px)}}
@@ -132,21 +132,58 @@ body.host .verdict{font-size:26px}
 .chron details{margin-top:12px}.chron summary{cursor:pointer;font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:.04em}
 .chron ul{margin:6px 0 0;padding-left:20px}.chron li{margin:4px 0}
 /* Roles en juego */
-.deckr{display:flex;gap:12px;align-items:flex-start;margin-top:12px}.deckr .ic{font-size:28px;line-height:1.2}.deckr p{margin:2px 0 0}
+.deckr{display:flex;gap:12px;align-items:flex-start;margin-top:12px}.deckr p{margin:2px 0 0}
 .deckmini{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:18px}
 .linkb{display:block;margin:18px auto 0;padding:8px 16px;font-size:14px;border-radius:999px;color:var(--mut)}
+/* Monograma de rol: moneda con sus iniciales, del color de su bando */
+.emb{--c1:#e2bd68;--c2:#7c5418;display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;font:700 15px/1 Cinzel,Georgia,serif;letter-spacing:.02em;color:#fffaf0;background:radial-gradient(circle at 34% 28%,var(--c1),var(--c2) 78%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28),inset 0 -3px 6px rgba(0,0,0,.25),0 4px 14px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35);vertical-align:middle}
+.emb.lobos{--c1:#e06275;--c2:#5a1320}.emb.solo{--c1:#a993ff;--c2:#35246f}.emb.neutral{--c1:#a8b1bb;--c2:#3b434c}
+.emb.lg{width:80px;height:80px;font-size:28px}.emb.sm{width:26px;height:26px;font-size:10px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}
+/* Selector de roles del lobby */
+.rphead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}.rphead .sub{margin:0}
+.rsec{margin-top:12px;border:1px solid var(--bd);border-radius:16px;overflow:hidden;background:var(--card)}
+.rsec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:13px 16px;font:700 16px Cinzel,Georgia,serif;letter-spacing:.04em}
+.rsec>summary::-webkit-details-marker{display:none}
+.rsec>summary::after{content:'';width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .2s;margin:-4px 2px 0 0}
+.rsec[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+.rsec .cnt{margin-left:auto;font:600 13px system-ui,sans-serif;letter-spacing:0;color:var(--ac)}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;padding:4px 12px 14px}
+.rc{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;border:1px solid var(--bd);background:var(--card);cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.rc:hover{border-color:var(--ac)}
+.rc.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac),0 6px 20px var(--glow)}
+.rc .rb{min-width:0;flex:1}.rc b{display:block;font-size:15px}
+.rc p{margin:3px 0 0;font-size:13px;line-height:1.4;color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.rf{display:flex;gap:6px;align-items:center;margin-top:9px}
+.tog{font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px;backdrop-filter:none}
+.rc.on .tog{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--acf);border-color:transparent}
+.more{background:none;border:0;padding:4px 6px;font-size:13px;font-weight:600;color:var(--ac);text-decoration:underline;text-underline-offset:3px;backdrop-filter:none}
+.rbase{display:flex;gap:12px;align-items:center;margin:4px 12px 2px;padding:12px;border-radius:14px;border:1px dashed var(--bd)}
+.rbase .rb{flex:1;min-width:0}.rbase p{margin:3px 0 0;font-size:13px;color:var(--mut)}.rbase .step{flex:none}
+@media(max-width:520px){.rbase{flex-wrap:wrap}.rbase .rb{flex-basis:calc(100% - 60px)}.rbase .step{margin-left:56px}.rgrid{padding:4px 10px 12px}.rsec>summary{padding:12px 14px}}
+.step.sm{gap:8px}.step.sm button{width:32px;padding:4px}.step.sm b{font-size:16px}
+/* Hoja con las reglas completas de un rol */
+#sheet{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(6,4,14,.6);backdrop-filter:blur(3px);animation:fd .2s ease}
+#sheet[hidden]{display:none}
+#sheet .pane{width:min(580px,100%);max-height:88vh;overflow:auto;background:var(--pane);color:var(--fg);border:1px solid var(--bd);border-radius:24px 24px 0 0;padding:24px 22px calc(22px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.35);animation:up .28s cubic-bezier(.3,.7,.3,1)}
+#sheet .shh{display:flex;gap:16px;align-items:center}#sheet h2{margin:0 0 6px}
+#sheet h3{font:700 14px Cinzel,Georgia,serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ac);margin:20px 0 6px}
+#sheet .lead{font-size:17px;margin:16px 0 0}#sheet p{line-height:1.55}
+#sheet ul{margin:0;padding-left:20px}#sheet li{margin:7px 0;line-height:1.5}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--bd);color:var(--mut)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}@keyframes fd{from{opacity:0}}
+@media(min-width:700px){#sheet{place-items:center}#sheet .pane{border-radius:24px}}
 /* Modo simulación */
 .sim{border-style:dashed}
 @media(max-width:520px){.sky .mo,.sky .su{width:48px;height:48px;top:auto;bottom:5%;right:7%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body data-ph="night"><div class="sky"><div class="d"></div><div class="n"></div><div class="st"></div><div class="mo"></div><div class="su"></div><div class="cl"></div><div class="cl b"></div></div><div id="app"></div><button id="lv" hidden></button><button id="snd" hidden title="Sonido ambiente"></button><div id="dth" hidden></div><div id="off" role="status" aria-live="polite"><span>Sin conexión.</span> Reconectando… No cierres la app.</div>
+</style></head><body data-ph="night"><div class="sky"><div class="d"></div><div class="n"></div><div class="st"></div><div class="mo"></div><div class="su"></div><div class="cl"></div><div class="cl b"></div></div><div id="app"></div><button id="lv" hidden></button><button id="snd" hidden title="Sonido ambiente"></button><div id="dth" hidden></div><div id="sheet" hidden></div><div id="off" role="status" aria-live="polite"><span>Sin conexión.</span> Reconectando… No cierres la app.</div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query,orderByValue,endAt,limitToFirst} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,stepCfg,compareText,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,TEAMS,specials,maxCopies,actsIn,stepCfg,compareText,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
@@ -277,13 +314,15 @@ const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c
 /* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
 const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
 /* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
-const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${R[x.shown].ic} ${R[x.shown].n}`:'');
+const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${R[x.shown].n}`:'');
+/* Monograma de un rol: moneda con sus iniciales, del color de su bando (reemplaza a los emojis). */
+const emb=(k,sz='')=>{const r=R[k];return r?`<span class="emb ${r.team}${sz?' '+sz:''}" aria-hidden="true">${esc(r.abbr||r.n[0])}</span>`:''};
 const packNames=ex=>ls().filter(x=>R[x.role]?.pack&&x.id!==ex&&x.alive).map(x=>x.name).join(', ');
 const nmT=t=>Array.isArray(t)?t.map(i=>PL[i]?.name||'?').join(' y '):PL[t]?.name||'nadie';
 /* Segundos por turno nocturno (en simulación rápida, como mucho 5). */
 const turnLimit=()=>CFGR.turn?(FAST?Math.min(CFGR.turn,5):CFGR.turn):0;
 /* Crónica: cada evento se guarda en mem/log para sobrevivir a un reinicio de la mesa y se publica entero al final. */
-function log(t){if(!isHost)return;const l=LOG[LOG.length-1];if(l&&l.h===LOGH&&l.t===t)return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
+function log(t){if(!isHost)return;t=String(t).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u,'');const l=LOG[LOG.length-1];if(l&&l.h===LOGH&&l.t===t)return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
 
 /* ---------- Pantalla encendida y audio (mesa) ---------- */
 let wl=null;
@@ -387,7 +426,7 @@ let card=false,cardT=0,cardAt=0;
 const chip=(t,c='')=>`<span class="chip ${c}">${esc(t)}</span>`;
 const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
 const confetti=()=>`<div class="cf">${Array.from({length:22},(_,i)=>`<i style="left:${(i*37+5)%100}%;animation-delay:${(i%7)*.5}s;background:${['#f2c867','#8f7bff','#e86f7f','#6fcf9f'][i%4]}"></i>`).join('')}</div>`;
-const rolesTable=()=>`<div class="card">${ls().map(x=>{const r=R[REV[x.id]];return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}</span><b>${r?r.ic+' '+r.n:'…'}</b></div>`}).join('')}</div>`;
+const rolesTable=()=>`<div class="card">${ls().map(x=>{const r=R[REV[x.id]];return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}</span><b>${r?`${emb(REV[x.id],'sm')} ${r.n}`:'…'}</b></div>`}).join('')}</div>`;
 const endMsg=()=>S.msg?`<p class="msg c">${esc(S.msg)}</p>`:'';
 /* La animación de la carta corre solo en los primeros instantes tras abrirla o cerrarla; si la pantalla se redibuja después, se muestra quieta. */
 function openCard(v){
@@ -412,9 +451,9 @@ function turnBar(){
 /* Roles en juego (cuántos de cada uno, sin decir quién los tiene). */
 function deckView(){
   const d=CFGR.deck;if(!d)return '';
-  return `<div class="card"><h2>Roles en juego</h2>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr"><span class="ic">${R[k].ic}</span><div><b>${R[k].n}${c>1?` ×${c}`:''}</b><p class="sub">${R[k].desc}</p></div></div>`).join('')}</div>`;
+  return `<div class="card"><h2>Roles en juego</h2>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${R[k].n}${c>1?` ×${c}`:''}</b><p class="sub">${R[k].desc} <button class="more" data-info="${k}">Ver reglas</button></p></div></div>`).join('')}</div>`;
 }
-const deckMini=()=>CFGR.deck?`<div class="card"><h2>En juego</h2><div class="deckmini">${Object.entries(CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${R[k].ic} ${R[k].n}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
+const deckMini=()=>CFGR.deck?`<div class="card"><h2>En juego</h2><div class="deckmini">${Object.entries(CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${emb(k,'sm')} ${R[k].n}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
 /* Caídos: si la regla de revelar está activa, con su rol. */
 function fallen(){
   const D=ls().filter(x=>!x.alive);if(!D.length)return '';
@@ -427,7 +466,7 @@ function chronView(){
   return `<div class="card chron"><h2>Crónica de la partida</h2>${g.map(x=>`<details open><summary>${esc(x.h)}</summary><ul>${x.t.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
 }
 /* Modo simulación: la mesa ve todos los roles para poder verificar lo que pasa. */
-const simView=()=>SIM?`<div class="card sim"><h2>🧪 Vista de prueba</h2>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?' 🤖':''}</span><b>${R[x.role]?R[x.role].ic+' '+R[x.role].n:'—'}</b></div>`).join('')}</div>`:'';
+const simView=()=>SIM?`<div class="card sim"><h2>Vista de prueba</h2>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?' 🤖':''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${R[x.role].n}`:'—'}</b></div>`).join('')}</div>`:'';
 /* Temporizador de debate: solo en la mesa, se actualiza dos veces por segundo sin redibujar la pantalla. */
 function tickTimer(){
   if(!isHost||!S||S.phase!=='day'||!S.until)return;
@@ -444,6 +483,24 @@ async function showDeaths(list,speech){
   await nap(1200);await say(speech);await nap(1800);
   el.classList.remove('on');await sleep(FAST?200:950);el.hidden=true;el.innerHTML='';
 }
+
+/* Hoja con las reglas completas de un rol: cómo juega y sus casos especiales. La usan la mesa y los jugadores. */
+function openRole(k){
+  const r=R[k],el=document.getElementById('sheet');if(!r)return;
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <div class="shh">${emb(k,'lg')}<div><h2 id="shT">${esc(r.n)}</h2><span class="tag">Bando: ${TEAMS[r.team]||r.team}</span></div></div>
+    <p class="lead">${esc(r.desc)}</p>
+    <h3>Cómo juega</h3><p>${esc(r.how||r.desc)}</p>
+    ${r.cases&&r.cases.length?`<h3>Casos especiales</h3><ul>${r.cases.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+    <button class="btn" id="shx">Entendido</button></div>`;
+  el.hidden=false;
+  const kd=e=>{if(e.key==='Escape')close()};
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  document.addEventListener('keydown',kd);
+  el.onclick=e=>{if(e.target===el)close()};
+  on('shx',close);document.getElementById('shx').focus();
+}
+const bindInfo=root=>(root||$).querySelectorAll('[data-info]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openRole(b.dataset.info)});
 
 /* ---------- Inicio ---------- */
 const newCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
@@ -497,35 +554,79 @@ window.addEventListener('appinstalled',()=>{installEv=null;refreshInstall()});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker',e));
 
 /* ---------- Pantalla de la mesa ---------- */
-const roleChip=k=>`${R[k].ic} ${R[k].n}${(CFG.roles[k]||0)>1?` ×${CFG.roles[k]}`:''}`;
+/* ---------- Selector de roles del lobby ----------
+   Tres secciones desplegables por bando, con una tarjeta por rol (monograma, nombre, descripción corta, Agregar/Incluido y "Ver reglas"). */
+const roleGroups=()=>{const sp=specials();return [
+  {id:'aldea',t:'Aldea',ks:sp.filter(k=>R[k].team==='aldea'&&!R[k].lobbyGroup)},
+  {id:'lobos',t:'Lobos',ks:sp.filter(k=>R[k].team==='lobos')},
+  {id:'solo',t:'Bando propio o variable',ks:sp.filter(k=>R[k].team==='solo'||R[k].team==='neutral'||R[k].lobbyGroup==='variable')}]};
+const openGroups={aldea:true};
+function roleCard(k){
+  const r=R[k],c=CFG.roles[k]||0,mx=maxCopies(k);
+  return `<div class="rc${c?' on':''}" data-r="${k}">${emb(k)}<div class="rb"><b>${esc(r.n)}</b><p>${esc(r.desc)}</p>
+    <div class="rf">${mx>1?`<span class="step sm"><button data-dec="${k}" aria-label="Quitar una copia de ${esc(r.n)}">−</button><b>${c}</b><button data-inc="${k}" aria-label="Sumar una copia de ${esc(r.n)}">+</button></span>`
+      :`<button class="tog" aria-pressed="${c?'true':'false'}" aria-label="${esc(r.n)}: ${c?'incluido':'agregar'}">${c?'Incluido':'Agregar'}</button>`}
+    <button class="more" data-info="${k}">Ver reglas</button></div></div></div>`;
+}
+function rolesPicker(){
+  return `<div class="card" id="rp"><div class="rphead"><h2>Roles</h2><p class="sub" id="rsum"></p></div>
+  ${roleGroups().map(g=>`<details class="rsec" data-g="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
+    ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>Lobos comunes</b><p>${esc(R.lobo.desc)} <button class="more" data-info="lobo">Ver reglas</button></p></div><span class="step"><button id="wm" aria-label="Un lobo menos">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="Un lobo más">+</button></span></div>`:''}
+    <div class="rgrid">${g.ks.map(roleCard).join('')}</div></details>`).join('')}
+  <p class="sub">Los lugares que sobran se completan con <button class="more" data-info="aldeano">Aldeanos</button>.</p></div>`;
+}
+/* Actualiza tarjetas, contadores y el resumen del mazo sin redibujar el lobby. */
+function refreshRoles(){
+  const rp=document.getElementById('rp');if(!rp)return;
+  rp.querySelectorAll('.rc').forEach(el=>{
+    const k=el.dataset.r,n=CFG.roles[k]||0;el.classList.toggle('on',n>0);
+    const t=el.querySelector('.tog');if(t){t.textContent=n?'Incluido':'Agregar';t.setAttribute('aria-pressed',n?'true':'false');t.setAttribute('aria-label',`${R[k].n}: ${n?'incluido':'agregar'}`)}
+    const sb=el.querySelector('.step b');if(sb)sb.textContent=n;
+  });
+  roleGroups().forEach(g=>{const n=g.ks.reduce((s,k)=>s+(CFG.roles[k]||0),0)+(g.id==='lobos'?CFG.wolves:0),el=rp.querySelector(`[data-gc="${g.id}"]`);if(el)el.textContent=n?`${n} elegido${n>1?'s':''}`:''});
+  const wv=document.getElementById('wv');if(wv)wv.textContent=CFG.wolves;
+  const n=ls().length,sp=spList(),lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-CFG.wolves-sp.length),err=checkSetup(n,CFG.wolves,sp),s=document.getElementById('rsum');
+  if(s)s.innerHTML=`Con ${n} jugador${n===1?'':'es'}: <b>${lw}</b> del bando lobo, <b>${sp.length}</b> rol${sp.length===1?'':'es'} especial${sp.length===1?'':'es'} y <b>${ald}</b> aldeano${ald===1?'':'s'}.${err?` <span class="err">${esc(err)}</span>`:''}`;
+}
+function bindRoles(){
+  const rp=document.getElementById('rp');if(!rp)return;
+  bindInfo(rp);
+  rp.addEventListener('click',ev=>{
+    if(ev.target.closest('[data-info]'))return;
+    const inc=ev.target.closest('[data-inc]'),dec=ev.target.closest('[data-dec]');
+    if(inc||dec){const k=inc?inc.dataset.inc:dec.dataset.dec;CFG.roles[k]=Math.max(0,Math.min(maxCopies(k),(CFG.roles[k]||0)+(inc?1:-1)));refreshRoles();return}
+    const c=ev.target.closest('.rc');
+    if(c&&maxCopies(c.dataset.r)===1){const k=c.dataset.r;CFG.roles[k]=CFG.roles[k]?0:1;refreshRoles()}
+  });
+  rp.querySelectorAll('.rsec').forEach(d=>d.addEventListener('toggle',()=>{openGroups[d.dataset.g]=d.open}));
+  refreshRoles();
+}
 const stepper=(id,label,val,hint='')=>`<div class="rowl" style="margin-top:12px"><span>${label}</span><span class="step"><button id="${id}m">−</button><b id="${id}v">${val}</b><button id="${id}p">+</button></span></div>${hint?`<p class="sub">${hint}</p>`:''}`;
 function drawHost(){
   const p=S.phase;
   if(p==='lobby'){
     if(!document.getElementById('pl')){
-      const sp=specials();
       $.innerHTML=`<p class="sub c">Entren desde su celular con este código</p>${tiles(code)}
       <div class="cols"><div>
       <div class="card"><h2>Jugadores <span class="sub" id="cnt"></span></h2><div class="chips" id="pl"></div></div>
-      ${SIM?`<div class="card sim"><h2>🧪 Simulación</h2><p class="sub">Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.</p>
+      ${SIM?`<div class="card sim"><h2>Simulación</h2><p class="sub">Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.</p>
         <div class="grid"><button id="b1">+1 bot</button><button id="b5">+5 bots</button></div>
-        <div class="chips" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="fa" ${FAST?'checked':''}>⚡ Narración rápida (sin voz)</label><label class="chip tg"><input type="checkbox" id="au" ${AUTO?'checked':''}>🔁 Autojuego (votan y duermen solos)</label></div></div>`:''}
+        <div class="chips" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="fa" ${FAST?'checked':''}>Narración rápida (sin voz)</label><label class="chip tg"><input type="checkbox" id="au" ${AUTO?'checked':''}>Autojuego (votan y duermen solos)</label></div></div>`:''}
       <div class="card"><h2>Voz del narrador</h2><select id="vs"></select><button id="vt" style="margin-top:10px;width:100%">Probar voz</button><p class="sub" id="vh"></p></div>
       </div><div>
-      <div class="card"><h2>Roles en juego</h2><div class="chips">${sp.map(k=>`<button class="chip tg${CFG.roles[k]?' on':''}" data-r="${k}">${roleChip(k)}</button>`).join('')}</div><p class="sub">Tocá un rol para sumarlo. Los que admiten varias copias suman una por toque.</p><div></div>
-      ${stepper('w','Cantidad de lobos',CFG.wolves,'El resto serán aldeanos.')}
-      <h2 style="margin-top:14px">Reglas</h2><div class="chips">
-        <label class="chip tg"><input type="checkbox" id="dr" ${CFG.docNoRepeat?'checked':''}>🩺 El Doctor no repite objetivo dos noches seguidas</label>
-        <label class="chip tg"><input type="checkbox" id="rv" ${CFG.reveal?'checked':''}>🪦 Revelar el rol de cada muerto</label></div>
+      <div class="card"><h2>Reglas</h2><div class="chips">
+        <label class="chip tg"><input type="checkbox" id="dr" ${CFG.docNoRepeat?'checked':''}>El Doctor no repite objetivo dos noches seguidas</label>
+        <label class="chip tg"><input type="checkbox" id="rv" ${CFG.reveal?'checked':''}>Revelar el rol de cada muerto</label></div>
       ${stepper('u','Tiempo por turno nocturno',CFG.turn?CFG.turn+' s':'Sin límite','Si alguien no actúa a tiempo, su turno se omite.')}
-      <div class="rowl" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="tm" ${CFG.timer?'checked':''}>⏳ Temporizador de debate</label><span class="step"><button id="tmm">−</button><b id="tmv">${CFG.tmin}</b><button id="tmp">+</button></span></div><p class="sub">Minutos por día. Solo avisa al terminar: no corta el debate.</p></div>
+      <div class="rowl" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="tm" ${CFG.timer?'checked':''}>Temporizador de debate</label><span class="step"><button id="tmm">−</button><b id="tmv">${CFG.tmin}</b><button id="tmp">+</button></span></div><p class="sub">Minutos por día. Solo avisa al terminar: no corta el debate.</p></div>
       </div></div>
+      ${rolesPicker()}
       <div class="err" id="er"></div><button class="btn" id="go">Iniciar partida</button>`;
-      $.querySelectorAll('[data-r]').forEach(c=>c.onclick=()=>{const k=c.dataset.r;CFG.roles[k]=((CFG.roles[k]||0)+1)%(maxCopies(k)+1);c.classList.toggle('on',CFG.roles[k]>0);c.innerHTML=roleChip(k)});
+      bindRoles();
       document.getElementById('dr').onchange=ev=>CFG.docNoRepeat=ev.target.checked;
       document.getElementById('rv').onchange=ev=>CFG.reveal=ev.target.checked;
       document.getElementById('tm').onchange=ev=>CFG.timer=ev.target.checked;
-      const setW=v=>{CFG.wolves=Math.max(1,v);document.getElementById('wv').textContent=CFG.wolves};
+      const setW=v=>{CFG.wolves=Math.max(1,v);refreshRoles()};
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
       const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));document.getElementById('uv').textContent=CFG.turn?CFG.turn+' s':'Sin límite'};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
@@ -550,6 +651,7 @@ function drawHost(){
     plEl.innerHTML=ls().map(x=>`<span class="chip ${x.online===false?'off':''}">${esc(x.name)}${x.bot?' 🤖':''}<button class="x" data-k="${x.id}" aria-label="Sacar a ${esc(x.name)}">✕</button></span>`).join('')||'<span class="sub">Esperando jugadores...</span>';
     plEl.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const id=b.dataset.k;if(PL[id]?.bot||confirm(`¿Sacar a ${PL[id]?.name} de la sala?`))put(`players/${id}`,null)});
     document.getElementById('cnt').textContent=`(${ls().length})`;
+    refreshRoles();
     return;
   }
   if(p==='roles'){
@@ -592,17 +694,17 @@ function drawPlayer(){
   if(!p){if(plLoaded&&S.phase==='lobby')leave('La mesa te sacó de la sala.',true);return}
   const A=alive(),ph=S.phase,rl=R[p.role]||{n:'',desc:'',ic:''};
   const top=`<div class="topb"><span>Sala ${code}</span><span>${esc(p.name)}</span></div>`;
-  const deckBtn=CFGR.deck?`<button class="linkb" id="dk">${showDeck?'Ocultar roles en juego':'📜 Roles en juego'}</button>${showDeck?deckView():''}`:'';
-  const show=h=>{$.innerHTML=top+h;on('nt',()=>set(ref(db,`rooms/${code}/secret/${me}/note`),null));on('oc',()=>openCard(true));on('cc',()=>openCard(false));on('dk',()=>{showDeck=!showDeck;draw()})};
+  const deckBtn=CFGR.deck?`<button class="linkb" id="dk">${showDeck?'Ocultar roles en juego':'Roles en juego'}</button>${showDeck?deckView():''}`:'';
+  const show=h=>{$.innerHTML=top+h;on('nt',()=>set(ref(db,`rooms/${code}/secret/${me}/note`),null));on('oc',()=>openCard(true));on('cc',()=>openCard(false));on('dk',()=>{showDeck=!showDeck;draw()});bindInfo()};
   /* Vínculos (amantes y los que se sumen): cada tipo se describe en LINKS de engine.js. */
-  const linkCard=only=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&(!only||t===only)).map(([t,o])=>{const L=LINKS[t],r=R[(p.linkRoles||{})[t]];return `<div class="card">${L.ic} Tu ${L.n} es <b>${nm(o)}</b>.${L.showRole&&r?` Su rol: <b>${r.ic} ${r.n}</b>.`:''}</div>`}).join('');
+  const linkCard=only=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&(!only||t===only)).map(([t,o])=>{const L=LINKS[t],r=R[(p.linkRoles||{})[t]];return `<div class="card">Tu ${L.n} es <b>${nm(o)}</b>.${L.showRole&&r?` Su rol: <b>${r.n}</b>.`:''}</div>`}).join('');
   const lovCard=linkCard();
   const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
   const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
   /* La carta es lo único que muestra datos del rol: se abre a pedido y se oculta sola. */
   const backFace=b=>b?'<button class="cardbtn" id="oc"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></button>':'<div class="cardbtn face fr"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></div>';
-  const panel=x=>`<div class="role"><div class="ic">${rl.ic}</div><h2>${rl.n}</h2><p>${rl.desc}</p>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:''}${wolvesKnown.length?`<p>Los lobos son: <b>${esc(wolvesKnown.join(', '))}</b></p>`:''}${rl.night&&rl.night.effect==='witch'?`<p>🧪 Poción de vida: <b>${(p.spent||{}).heal?'usada':'disponible'}</b> · ☠️ Poción de muerte: <b>${(p.spent||{}).kill?'usada':'disponible'}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
+  const panel=x=>`<div class="role">${emb(p.role,'lg')}<h2>${rl.n}</h2><p>${rl.desc}</p><button class="more" data-info="${p.role}">Ver reglas completas</button>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:''}${wolvesKnown.length?`<p>Los lobos son: <b>${esc(wolvesKnown.join(', '))}</b></p>`:''}${rl.night&&rl.night.effect==='witch'?`<p>Poción de vida: <b>${(p.spent||{}).heal?'usada':'disponible'}</b> · Poción de muerte: <b>${(p.spent||{}).kill?'usada':'disponible'}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
   /* Abierta: dorso y rol apilados, girados para mostrar el rol. Cerrándose: el mismo par gira de vuelta. Cerrada: solo el dorso. */
   const cardView=x=>{
     const anim=Date.now()-cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
@@ -637,7 +739,7 @@ function drawPlayer(){
         const v=p.victim;
         sub=(v&&PL[v]?`Esta noche los lobos atacaron a <b>${nm(v)}</b>.`:'Esta noche los lobos no atacaron a nadie.')+(spent.kill?'':' Tocá un nombre para usar la poción de muerte.');
         if(spent.kill)opts=[];
-        if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">🧪 Usar la poción de vida en ${nm(v)}</button>`;
+        if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">Usar la poción de vida en ${nm(v)}</button>`;
         extra+='<button class="btn alt" id="no">No usar pociones</button>';
       }
       if(CFGR.docNoRepeat&&p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=` Esta noche no podés repetir a ${nm(p.last)}.`;
@@ -822,7 +924,7 @@ async function startGame(){
   await update(ref(db),u);
   await syncSecrets();
   LOGH='Reparto';
-  ls().forEach(x=>log(`${R[x.role].ic} ${x.name}: ${R[x.role].n}`));
+  ls().forEach(x=>log(`${x.name}: ${R[x.role].n}`));
   await put('s',{phase:'roles'});
   await until(()=>ls().every(p=>p.ready));
   await loop(1,null);
@@ -887,7 +989,7 @@ async function kill(list){
       else if(fx.action&&fx.action.convert){
         const r=fx.action.convert;conv=true;
         await put(`secret/${fx.id}/role`,r);
-        log(`${L.ic} ${PL[fx.id]?.name} se convirtió en ${R[r].n} al morir su ${L.n}.`);
+        log(`${PL[fx.id]?.name} se convirtió en ${R[r].n} al morir su ${L.n}.`);
         await put(`secret/${fx.id}/note`,L.convertText||`Murió tu ${L.n}. Ahora sos ${R[r].n}.${R[r].pack?' Desde la próxima noche actuás con tu nueva manada.':''}`);
       }
     }
@@ -941,17 +1043,17 @@ async function runStep(N,k,q){
     }else await until(()=>skip||to||voted());
     clearTimeout(tm);skip=false;
     const acted=live.filter(p=>ACT[p.id]&&ACT[p.id].key===key);
-    if(!acted.length)log(`${R[k].ic} ${R[k].n}: no actuó a tiempo.`);
+    if(!acted.length)log(`${R[k].n}: no actuó a tiempo.`);
     const infos=[];
     for(const unit of grp?(acted.length?[acted]:[]):acted.map(a=>[a])){
       const ids=unit.map(x=>x.id),eff=r.effect;
       const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
       if(isBlocked(q,ids)){
-        log(`${R[k].ic} ${R[k].n}: lo bloquearon esta noche.`);
+        log(`${R[k].n}: lo bloquearon esta noche.`);
         if(eff==='inspect')infos.push([ids[0],'Esta noche no pudiste ver nada.']);
         continue;
       }
-      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].ic} ${R[k].n}: no hizo nada esta noche.`);continue}
+      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].n}: no hizo nada esta noche.`);continue}
       if(r.once)q.push({type:'used',by:k});
       if(eff==='link'){
         /* Dos objetivos: quedan vinculados entre sí. Uno: quien actúa queda vinculado a su objetivo. */
@@ -970,7 +1072,7 @@ async function runStep(N,k,q){
       }else if(eff==='choose'){
         /* Elegir entre opciones (Perro lobo): la opción convierte al jugador en un rol. */
         const op=(r.options||[]).find(o=>o.id===t);
-        if(op){log(r.chron(op.label.replace(/^\S+\s/,'')));await setRole(ids[0],op.role,`Elegiste: ${op.label.replace(/^\S+\s/,'')}. Ahora sos ${R[op.role].n}.`)}
+        if(op){log(r.chron(op.label));await setRole(ids[0],op.role,`Elegiste: ${op.label}. Ahora sos ${R[op.role].n}.`)}
       }else if(eff==='copy'){
         /* Copiar el rol de otro (Doble). */
         const tp=P(t);
