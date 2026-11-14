@@ -10,6 +10,8 @@
 
 /* ---------- Guía de campos de una ficha ----------
    n, ic, desc          nombre, ícono y descripción que ve el jugador.
+   w                    peso de balance: positivo ayuda a la aldea, negativo a los lobos (aldeano +1, lobo -6).
+                        Es una estimación inicial: se ajusta con partidas reales y simulaciones.
    team                 'aldea' | 'lobos' | 'solo'. Decide quién gana (ver WINS). 'solo' impide que ganen los lobos mientras viva.
    base                 true para lobo y aldeano: no se activan en el lobby, se reparten por cantidad.
    max                  cuántas copias se pueden poner en el lobby (por defecto 1).
@@ -41,41 +43,41 @@
      chron(t)            línea de la crónica final (t = nombre o "A y B").
    day                  acción de día: {once, effect, label, ask, targets, chron}. */
 export const R={
-  cupido:{n:'Cupido',ic:'💘',team:'aldea',
+  cupido:{n:'Cupido',ic:'💘',team:'aldea',w:-3,
     desc:'La primera noche unís a dos jugadores como amantes. Si uno muere, el otro también.',
     night:{order:1,first:true,pick:2,effect:'link',link:'love',call:'Cupido',ask:'Elegí a los dos enamorados.',
       lines:['Una flecha corta el aire de la noche.','El amor también despierta de noche.'],
       targets:(me,A)=>A,chron:t=>`💘 Cupido unió a ${t} como amantes.`}},
-  nino:{n:'Niño travieso',ic:'🎭',team:'aldea',
+  nino:{n:'Niño travieso',ic:'🎭',team:'aldea',w:-1,
     desc:'Una sola vez en la partida, de noche, podés intercambiar el rol de dos jugadores. Ellos reciben un aviso privado al amanecer.',
     night:{order:2,prio:5,pick:2,once:true,optional:true,effect:'swap',call:'Niño travieso',ask:'Elegí a dos jugadores para intercambiar sus roles.',
       lines:['Unos pasitos traviesos recorren el pueblo.','Alguien tiene ganas de hacer una travesura.'],
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🎭 El Niño travieso eligió intercambiar a ${t}.`}},
-  lobo:{n:'Lobo',ic:'🐺',team:'lobos',base:true,pack:true,
+  lobo:{n:'Lobo',ic:'🐺',team:'lobos',w:-6,base:true,pack:true,
     desc:'Cada noche, junto a los demás lobos, elegís a quién devorar.',
     night:{order:3,prio:30,effect:'kill',call:'Lobos',plural:true,group:true,ask:'Pónganse de acuerdo y voten a quién devorar.',
       lines:['Los lobos huelen sangre esta noche.','Se escuchan aullidos a lo lejos.','Unos ojos amarillos brillan en la oscuridad.','Algo se mueve entre los árboles.'],
       killText:n=>`${n} fue devorado por los lobos.`,
       targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.mates||[]).includes(x.id)),chron:t=>`🐺 Los lobos eligieron atacar a ${t}.`}},
-  doctor:{n:'Doctor',ic:'🩺',team:'aldea',
+  doctor:{n:'Doctor',ic:'🩺',team:'aldea',w:4,
     desc:'Cada noche protegés a un jugador del ataque de los lobos.',
     night:{order:4,prio:10,effect:'protect',call:'Doctor',ask:'Elegí a quién proteger.',
       lines:['El maletín se abre en silencio.','Alguien prepara vendas en la oscuridad.','Hay una vida que se puede salvar esta noche.'],
       targets:(me,A,c={})=>A.filter(x=>!(c.noRepeat&&c.last&&x.id===c.last)),chron:t=>`🩺 El Doctor protegió a ${t}.`}},
-  vidente:{n:'Vidente',ic:'🔮',team:'aldea',
+  vidente:{n:'Vidente',ic:'🔮',team:'aldea',w:7,
     desc:'Cada noche descubrís el rol exacto de un jugador.',
     night:{order:5,prio:40,effect:'inspect',reveal:'role',call:'Vidente',ask:'Elegí a quién investigar.',
       lines:['La bola de cristal empieza a brillar.','Las cartas del destino esperan.','Una luz tenue se enciende en la ventana de la vidente.'],
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🔮 La Vidente investigó a ${t}.`}},
-  cazador:{n:'Cazador',ic:'🏹',team:'aldea',onDeath:{action:'shoot'},
+  cazador:{n:'Cazador',ic:'🏹',team:'aldea',w:3,onDeath:{action:'shoot'},
     desc:'Si morís, por la causa que sea, elegís a quién llevarte con vos.'},
-  cura:{n:'Cura',ic:'✝️',team:'aldea',
+  cura:{n:'Cura',ic:'✝️',team:'aldea',w:3,
     desc:'Una sola vez, de día, podés arrojar agua bendita sobre alguien: si es lobo muere; si no, morís vos.',
     day:{once:true,effect:'holy',label:'✝️ Arrojar agua bendita (una sola vez)',ask:'¿Sobre quién? Si no es lobo, morirás vos.',
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`✝️ El Cura arrojó agua bendita sobre ${t}.`}},
-  humano:{n:'Humano maldito',ic:'🩸',team:'aldea',onAttacked:{convert:'lobo',by:['lobo']},
+  humano:{n:'Humano maldito',ic:'🩸',team:'aldea',w:-3,onAttacked:{convert:'lobo',by:['lobo']},
     desc:'Sos de la aldea. Si los lobos te atacan no morís: te convertís en lobo en secreto y actuás con ellos desde la noche siguiente.'},
-  aldeano:{n:'Aldeano',ic:'🧑‍🌾',team:'aldea',base:true,
+  aldeano:{n:'Aldeano',ic:'🧑‍🌾',team:'aldea',w:1,base:true,
     desc:'No tenés poderes. Tu arma es tu voto.'}
 };
 
@@ -244,5 +246,8 @@ export function buildDeck(n,wolves,sp,rnd=Math.random){
   for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
   return d;
 }
+/* Balance de un mazo: suma de pesos. Cerca de 0 es parejo; positivo favorece a la aldea, negativo a los lobos. */
+export const weight=k=>R[k]?.w??0;
+export const balance=deck=>deck.reduce((s,k)=>s+weight(k),0);
 /* Conteo de roles en juego, para mostrarlo a todos sin decir quién tiene cada uno. */
 export const deckCount=deck=>deck.reduce((c,r)=>(c[r]=(c[r]||0)+1,c),{});

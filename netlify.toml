@@ -1,0 +1,8 @@
+# Netlify corre las pruebas antes de publicar: si alguna falla, no publica y el sitio sigue con la versión anterior.
+# publish = "." asume que index.html está en la raíz del repositorio.
+[build]
+  command = "npm test"
+  publish = "."
+
+[build.environment]
+  NODE_VERSION = "22"

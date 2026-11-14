@@ -750,6 +750,12 @@ function botTick(){
   }
   if(S.phase==='day'&&!S.hunt){
     const vk=VOTE?VOTE.opener+VOTE.target+(VOTE.at||'')+S.n:'';
+    /* Acciones de día (por ejemplo, el agua bendita): cada día, un bot con acción disponible la usa con 35 % de probabilidad.
+       Se decide una sola vez por bot y por día. Así la simulación también prueba esas fichas. */
+    bots.filter(b=>b.alive&&R[b.role]?.day&&!(R[b.role].day.once&&b.used)&&!DACT[b.id]).forEach(b=>later('d'+b.id+S.n+(MEM.g||''),()=>{
+      const dc=R[b.role]?.day;if(!dc||!S||S.phase!=='day'||Math.random()>=.35)return;
+      const t=pick(dc.targets(b.id,alive(),ctxOf(b)));if(t)bput(`dact/${b.id}`,t.id);
+    }));
     if(VOTE&&VOTE.status==='second'){const c=bots.find(b=>b.alive&&b.id!==VOTE.opener&&b.id!==VOTE.target);if(c)later('2'+vk,()=>voteTx(v=>v&&v.status==='second'?{...v,status:'voting',second:c.id}:undefined))}
     if(VOTE&&VOTE.status==='voting')bots.filter(b=>b.alive&&!b.novote&&(VOTE.votes||{})[b.id]===undefined).forEach(b=>later('v'+vk+b.id,()=>bput(`vote/votes/${b.id}`,Math.random()<.55?1:0)));
     /* Autojuego: si no hubo votación hoy, un bot abre una; después de la votación, la mesa se va a dormir. */
