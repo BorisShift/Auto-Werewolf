@@ -13,6 +13,16 @@ function withRole(key,ficha,fn){R[key]=ficha;try{fn()}finally{delete R[key]}}
 
 /* ---------- Fichas ---------- */
 
+test('todas las fichas tienen monograma único y reglas completas', ()=>{
+  const seenAbbr=new Set();
+  for(const [k,r] of Object.entries(R)){
+    assert.ok(typeof r.abbr==='string'&&r.abbr.length>=1&&r.abbr.length<=2,`${k} sin monograma (abbr) de 1 o 2 letras`);
+    assert.ok(!seenAbbr.has(r.abbr),`${k} repite el monograma ${r.abbr}`);seenAbbr.add(r.abbr);
+    assert.ok(typeof r.how==='string'&&r.how.length>20,`${k} sin explicación (how)`);
+    assert.ok(Array.isArray(r.cases)&&r.cases.length>0,`${k} sin casos especiales (cases)`);
+  }
+});
+
 test('todas las fichas tienen nombre, ícono, descripción y equipo', ()=>{
   for(const [k,r] of Object.entries(R)){
     assert.ok(r.n&&r.ic&&r.desc,`${k} incompleta`);
