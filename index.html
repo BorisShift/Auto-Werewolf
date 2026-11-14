@@ -49,7 +49,7 @@ input{width:100%;margin-top:10px;backdrop-filter:blur(8px)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:6px 13px;border-radius:999px;background:var(--card);border:1px solid var(--bd);font-size:15px}
 .chip.off{opacity:.5}.chip.tg{cursor:pointer;user-select:none}.chip.tg input{display:none}
-.chip.tg:has(input:checked){background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--acf);border-color:transparent}
+.chip.tg.on,.chip.tg:has(input:checked){background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--acf);border-color:transparent}
 .rowl{display:flex;justify-content:space-between;align-items:center;padding:6px 0;gap:10px}
 .step{display:flex;align-items:center;gap:14px}.step button{width:44px;padding:8px}.step b{font-size:20px;min-width:22px;text-align:center}
 .code{display:flex;gap:10px;justify-content:center;margin:12px 0}
@@ -111,7 +111,8 @@ select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(
 #snd[hidden]{display:none}
 /* Aviso de conexión perdida (jugadores y mesa) */
 #off{position:fixed;top:0;left:0;right:0;z-index:8;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;text-align:center;font-size:15px;font-weight:600;background:#a32d2d;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.3);transform:translateY(-100%);transition:transform .35s}
-#off.on{transform:none}
+#off{visibility:hidden;transition:transform .35s,visibility 0s .35s}
+#off.on{transform:none;visibility:visible;transition:transform .35s}
 #off span{display:inline-block;animation:tk 1.4s ease-in-out infinite}
 /* Mesa en pantalla grande: se lee de lejos */
 body.host #app{max-width:900px}
@@ -145,7 +146,7 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,specials,actsIn,nightSteps,tally,unanimous,resolveNight,DAYFX,winner as winOf,voteResult,checkSetup,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
@@ -155,7 +156,7 @@ const fbApp=initializeApp({
    2) Para probar en tu computadora (localhost), la consola del navegador muestra un "debug token": registralo en App Check → Administrar tokens de depuración.
    3) Cuando las métricas de App Check muestren solo solicitudes verificadas, activá "Aplicar" para Realtime Database.
    Mientras APPCHECK_SITE_KEY esté vacía, la app funciona igual pero sin esta protección. */
-const APPCHECK_SITE_KEY='6LcWeB8uAAAAAPPCX82l_Fpu06r1yW0m7pa7TzCy';
+const APPCHECK_SITE_KEY='';
 if(APPCHECK_SITE_KEY){
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
   try{initializeAppCheck(fbApp,{provider:new ReCaptchaV3Provider(APPCHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('App Check',e)}
@@ -178,18 +179,11 @@ const nap=ms=>sleep(FAST?ms*.12:ms);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const winText=w=>w==='aldea'?'La aldea ha ganado.':w==='lobos'?'Los lobos han ganado.':'Los amantes han ganado.';
+const winText=w=>winInfo(w).text;
 
-/* Banco de frases del narrador: para cada momento se elige una al azar. open se indexa por turno de la noche. */
+/* Banco de frases del narrador: para cada momento se elige una al azar. Las frases de cada rol al llamarlo viven en su ficha (night.lines). */
 const LINES={
   night:['Cae la noche sobre el pueblo. Todos, cierren los ojos.','La luna se alza sobre el pueblo. Todos, cierren los ojos.','Las velas se apagan una a una. Es de noche: todos, cierren los ojos.','El pueblo se va a dormir y el silencio lo cubre todo. Cierren los ojos.'],
-  open:{
-    lobo:['Los lobos huelen sangre esta noche.','Se escuchan aullidos a lo lejos.','Unos ojos amarillos brillan en la oscuridad.','Algo se mueve entre los árboles.'],
-    vidente:['La bola de cristal empieza a brillar.','Las cartas del destino esperan.','Una luz tenue se enciende en la ventana de la vidente.'],
-    doctor:['El maletín se abre en silencio.','Alguien prepara vendas en la oscuridad.','Hay una vida que se puede salvar esta noche.'],
-    cupido:['Una flecha corta el aire de la noche.','El amor también despierta de noche.'],
-    nino:['Unos pasitos traviesos recorren el pueblo.','Alguien tiene ganas de hacer una travesura.']
-  },
   dawn:['Amanece en el pueblo. Todos, abran los ojos y revisen su carta.','El sol asoma por el horizonte. Abran los ojos y revisen su carta.','Canta el gallo y el pueblo despierta. Abran los ojos y revisen su carta.'],
   dead:['Al amanecer, el pueblo descubre que','Con la primera luz llega la tragedia:','La noche dejó su marca.','Un grito rompe la calma de la mañana.'],
   none:['Esta noche no murió nadie.','Milagro: esta noche nadie murió.','El pueblo cuenta a los suyos y no falta nadie. Esta noche no murió nadie.'],
@@ -257,7 +251,7 @@ let code=null,me=null,isHost=false,S=null,PL={},SEC={},ACT={},DACT={},REV={},MEM
 let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,packSub=false,susTxt='',memLoaded=false,showDeck=false;
 /* pre = texto que el narrador todavía tiene que decir al empezar el día ('' si ya lo dijo, null si no hay nada preparado). */
 let pre=null,killed=[],dayEnd=null,timerSaid=0,resAnim=0,resSeen=0,LOG=[],LOGH='',stepSeen={};
-const CFG={wolves:1,roles:{vidente:true,doctor:true},docNoRepeat:true,timer:false,tmin:3,turn:45,reveal:false};
+const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,reveal:false};
 const OLD=432e5; /* 12 horas: una sala más vieja se considera abandonada. */
 const ST=(()=>{try{return TEST?sessionStorage:localStorage}catch(e){return null}})();
 const sv=()=>{try{ST.setItem('lobos',JSON.stringify({code,isHost,t:Date.now()}))}catch(e){}};
@@ -277,7 +271,11 @@ const nm=id=>esc(PL[id]?.name);
 const winner=()=>winOf(ls());
 const arr=v=>!v?[]:Array.isArray(v)?v.filter(x=>x!=null):Object.keys(v).sort((a,b)=>a-b).map(k=>v[k]);
 /* Contexto que reciben las fichas para decidir a quién puede elegir cada jugador. */
-const ctxOf=p=>({mates:p.mates||[],last:p.last,noRepeat:!!CFGR.docNoRepeat});
+const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,noRepeat:!!CFGR.docNoRepeat});
+/* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
+const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
+/* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
+const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${R[x.shown].ic} ${R[x.shown].n}`:'');
 const packNames=ex=>ls().filter(x=>R[x.role]?.pack&&x.id!==ex&&x.alive).map(x=>x.name).join(', ');
 const nmT=t=>Array.isArray(t)?t.map(i=>PL[i]?.name||'?').join(' y '):PL[t]?.name||'nadie';
 /* Segundos por turno nocturno (en simulación rápida, como mucho 5). */
@@ -418,7 +416,7 @@ const deckMini=()=>CFGR.deck?`<div class="card"><h2>En juego</h2><div class="dec
 /* Caídos: si la regla de revelar está activa, con su rol. */
 function fallen(){
   const D=ls().filter(x=>!x.alive);if(!D.length)return '';
-  return `<div class="card"><h2>Caídos (${D.length})</h2><div class="chips">${D.map(x=>chip(x.name+(x.shown&&R[x.shown]?` · ${R[x.shown].ic} ${R[x.shown].n}`:''),'off')).join('')}</div></div>`;
+  return `<div class="card"><h2>Caídos (${D.length})</h2><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
 }
 /* Crónica final agrupada por noche y día. */
 function chronView(){
@@ -497,6 +495,7 @@ window.addEventListener('appinstalled',()=>{installEv=null;refreshInstall()});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker',e));
 
 /* ---------- Pantalla de la mesa ---------- */
+const roleChip=k=>`${R[k].ic} ${R[k].n}${(CFG.roles[k]||0)>1?` ×${CFG.roles[k]}`:''}`;
 const stepper=(id,label,val,hint='')=>`<div class="rowl" style="margin-top:12px"><span>${label}</span><span class="step"><button id="${id}m">−</button><b id="${id}v">${val}</b><button id="${id}p">+</button></span></div>${hint?`<p class="sub">${hint}</p>`:''}`;
 function drawHost(){
   const p=S.phase;
@@ -511,7 +510,7 @@ function drawHost(){
         <div class="chips" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="fa" ${FAST?'checked':''}>⚡ Narración rápida (sin voz)</label><label class="chip tg"><input type="checkbox" id="au" ${AUTO?'checked':''}>🔁 Autojuego (votan y duermen solos)</label></div></div>`:''}
       <div class="card"><h2>Voz del narrador</h2><select id="vs"></select><button id="vt" style="margin-top:10px;width:100%">Probar voz</button><p class="sub" id="vh"></p></div>
       </div><div>
-      <div class="card"><h2>Roles en juego</h2><div class="chips">${sp.map(k=>`<label class="chip tg"><input type="checkbox" data-r="${k}" ${CFG.roles[k]?'checked':''}>${R[k].ic} ${R[k].n}</label>`).join('')}</div>
+      <div class="card"><h2>Roles en juego</h2><div class="chips">${sp.map(k=>`<button class="chip tg${CFG.roles[k]?' on':''}" data-r="${k}">${roleChip(k)}</button>`).join('')}</div><p class="sub">Tocá un rol para sumarlo. Los que admiten varias copias suman una por toque.</p><div></div>
       ${stepper('w','Cantidad de lobos',CFG.wolves,'El resto serán aldeanos.')}
       <h2 style="margin-top:14px">Reglas</h2><div class="chips">
         <label class="chip tg"><input type="checkbox" id="dr" ${CFG.docNoRepeat?'checked':''}>🩺 El Doctor no repite objetivo dos noches seguidas</label>
@@ -520,7 +519,7 @@ function drawHost(){
       <div class="rowl" style="margin-top:12px"><label class="chip tg"><input type="checkbox" id="tm" ${CFG.timer?'checked':''}>⏳ Temporizador de debate</label><span class="step"><button id="tmm">−</button><b id="tmv">${CFG.tmin}</b><button id="tmp">+</button></span></div><p class="sub">Minutos por día. Solo avisa al terminar: no corta el debate.</p></div>
       </div></div>
       <div class="err" id="er"></div><button class="btn" id="go">Iniciar partida</button>`;
-      $.querySelectorAll('[data-r]').forEach(c=>c.onchange=()=>CFG.roles[c.dataset.r]=c.checked);
+      $.querySelectorAll('[data-r]').forEach(c=>c.onclick=()=>{const k=c.dataset.r;CFG.roles[k]=((CFG.roles[k]||0)+1)%(maxCopies(k)+1);c.classList.toggle('on',CFG.roles[k]>0);c.innerHTML=roleChip(k)});
       document.getElementById('dr').onchange=ev=>CFG.docNoRepeat=ev.target.checked;
       document.getElementById('rv').onchange=ev=>CFG.reveal=ev.target.checked;
       document.getElementById('tm').onchange=ev=>CFG.timer=ev.target.checked;
@@ -539,7 +538,7 @@ function drawHost(){
       document.getElementById('vs').onchange=ev=>{VP=ev.target.value;try{localStorage.setItem('lobos-voz',VP)}catch(err){}refreshVoiceUI()};
       on('vt',()=>{AMB.init();const f=FAST;FAST=false;say(pick(LINES.night));FAST=f});
       on('go',e=>{
-        const sp2=specials().filter(k=>CFG.roles[k]),err=checkSetup(ls().length,CFG.wolves,sp2);
+        const err=checkSetup(ls().length,CFG.wolves,spList());
         if(err)return document.getElementById('er').textContent=err;
         e.currentTarget.disabled=true;unlockAudio();keepAwake();
         startGame();
@@ -566,7 +565,7 @@ function drawHost(){
     $.innerHTML=`<h1 class="c">Día</h1><p class="msg c">${esc(S.msg)}</p>
     ${S.until?'<div class="card tmr"><span class="sub">Tiempo de debate</span><b id="tmr"></b></div>':''}
     ${voteBars()}
-    <div class="card"><h2>Siguen en pie (${A.length})</h2><div class="chips">${A.map(x=>chip(x.name,x.online===false?'off':'')).join('')}</div></div>
+    <div class="card"><h2>Siguen en pie (${A.length})</h2><div class="chips">${A.map(x=>chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}
     ${S.sus?`<div class="card"><h2>Sospechas de la noche</h2><p class="sub">Lo que marcó el pueblo con los ojos cerrados: ${esc(S.sus)}</p></div>`:''}
     ${VOTE?`<div class="card"><h2>Votación contra ${nm(VOTE.target)}</h2><p class="sub">Abierta por ${nm(VOTE.opener)}. ${VOTE.status==='second'?'Esperando quién la secunde.':`Votos: ${nv} de ${A.length}.${off?` Sin conexión: ${off} (no se los espera).`:''}`}</p>${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div><button class="btn alt" id="cl">Cerrar votación con los votos actuales</button>`:'<button class="btn alt" id="cx">Cancelar votación</button>'}</div>`:''}
@@ -593,12 +592,14 @@ function drawPlayer(){
   const top=`<div class="topb"><span>Sala ${code}</span><span>${esc(p.name)}</span></div>`;
   const deckBtn=CFGR.deck?`<button class="linkb" id="dk">${showDeck?'Ocultar roles en juego':'📜 Roles en juego'}</button>${showDeck?deckView():''}`:'';
   const show=h=>{$.innerHTML=top+h;on('nt',()=>set(ref(db,`rooms/${code}/secret/${me}/note`),null));on('oc',()=>openCard(true));on('cc',()=>openCard(false));on('dk',()=>{showDeck=!showDeck;draw()})};
-  const lr=R[p.loverRole];
-  const lovCard=p.lover&&PL[p.lover]&&lr?`<div class="card">💘 Tu amante es <b>${nm(p.lover)}</b>. Su rol: <b>${lr.ic} ${lr.n}</b>.</div>`:'';
+  /* Vínculos (amantes y los que se sumen): cada tipo se describe en LINKS de engine.js. */
+  const linkCard=only=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&(!only||t===only)).map(([t,o])=>{const L=LINKS[t],r=R[(p.linkRoles||{})[t]];return `<div class="card">${L.ic} Tu ${L.n} es <b>${nm(o)}</b>.${L.showRole&&r?` Su rol: <b>${r.ic} ${r.n}</b>.`:''}</div>`}).join('');
+  const lovCard=linkCard();
+  const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
   /* La carta es lo único que muestra datos del rol: se abre a pedido y se oculta sola. */
   const backFace=b=>b?'<button class="cardbtn" id="oc"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></button>':'<div class="cardbtn face fr"><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small></div>';
-  const panel=x=>`<div class="role"><div class="ic">${rl.ic}</div><h2>${rl.n}</h2><p>${rl.desc}</p>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
+  const panel=x=>`<div class="role"><div class="ic">${rl.ic}</div><h2>${rl.n}</h2><p>${rl.desc}</p>${mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:''}${kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:''}${p.note?`<div class="card">${esc(p.note)}</div><button id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar</button></div>`;
   /* Abierta: dorso y rol apilados, girados para mostrar el rol. Cerrándose: el mismo par gira de vuelta. Cerrada: solo el dorso. */
   const cardView=x=>{
     const anim=Date.now()-cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
@@ -620,7 +621,7 @@ function drawPlayer(){
   if(ph==='night'){
     /* Mientras se llama a un turno, TODOS los vivos ven una grilla con el mismo aspecto: quien tiene el rol actúa de verdad
        y el resto marca a quién sospecha. Así el gesto de tocar el celular no delata a nadie. */
-    const nc=rl.night,step=!!S.step&&S.step!=='amantes',grp=!!(nc&&nc.group);
+    const nc=rl.night,wake=S.step&&S.step.startsWith('wake_')?S.step.slice(5):null,step=!!S.step&&!wake,grp=!!(nc&&nc.group);
     const mine=step&&actsIn(p.role,S.step)&&!(nc.once&&p.used),done=ACT[me]&&ACT[me].key===S.key;
     const fake=step&&!mine&&!(SUS[me]||{})[S.key];
     const grid=(sub,opts,extra='',hl=null)=>show(`<div class="orb sm"></div><h2 class="c">Es de noche</h2><p class="sub c">${sub}</p>${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${x.id===hl?' class="on"':''}>${esc(x.name)}</button>`).join('')}</div>${extra}`);
@@ -650,11 +651,11 @@ function drawPlayer(){
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/sus/${me}/${S.key}`),b.dataset.t));
       return;
     }
-    show(`<div class="orb sm"></div><h2 class="c">Es de noche</h2><p class="sub c">${step?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.'}</p>${p.info?`<div class="card">${esc(p.info)}</div>`:''}${S.step==='amantes'?lovCard:''}`);
+    show(`<div class="orb sm"></div><h2 class="c">Es de noche</h2><p class="sub c">${step?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.'}</p>${p.info?`<div class="card">${esc(p.info)}</div>`:''}${wake?linkCard(wake):''}`);
     return;
   }
   if(ph==='day'){
-    let h=`<h2 class="c">Día</h2><p class="msg c">${esc(S.msg)}</p>${voteBars()}<div class="card"><div class="chips">${A.map(x=>chip(x.name)).join('')}</div></div>${fallen()}`;
+    let h=`<h2 class="c">Día</h2><p class="msg c">${esc(S.msg)}</p>${voteBars()}<div class="card"><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}`;
     if(!VOTE&&!picking)h+='<button class="btn" id="ov">Abrir votación</button>';
     if(!VOTE&&picking)h+=`<p class="sub">¿Contra quién abrís la votación?</p><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${esc(x.name)}</button>`).join('')}</div><button class="btn" id="cn">Cancelar</button>`;
     if(VOTE){
@@ -665,7 +666,7 @@ function drawPlayer(){
         else h+='<p class="sub">Están pidiendo votar contra vos.</p>';
       }else{
         const v=(VOTE.votes||{})[me];
-        h+=v===undefined?'<p>¿Eliminar a esta persona?</p><div class="grid"><button data-v="1">A favor</button><button data-v="0">En contra</button></div>':'<p class="sub">Voto registrado. Esperando a los demás.</p>';
+        h+=p.novote?'<p class="sub">No podés votar: perdiste tu voto.</p>':v===undefined?'<p>¿Eliminar a esta persona?</p><div class="grid"><button data-v="1">A favor</button><button data-v="0">En contra</button></div>':'<p class="sub">Voto registrado. Esperando a los demás.</p>';
       }
       h+='</div>';
     }
@@ -736,7 +737,7 @@ function botTick(){
   const A=alive();
   if(S.phase==='roles')bots.filter(b=>!b.ready).forEach(b=>later('r'+b.id+(MEM.g||''),()=>bput(`players/${b.id}/ready`,true)));
   bots.filter(b=>!b.alive&&b.shoot&&!b.shootT).forEach(b=>later('h'+b.id+S.key,()=>{const t=pick(alive());if(t)bput(`players/${b.id}/shootT`,t.id)}));
-  if(S.phase==='night'&&S.step&&S.key&&S.step!=='amantes'){
+  if(S.phase==='night'&&S.step&&S.key&&!S.step.startsWith('wake_')){
     bots.filter(b=>b.alive).forEach(b=>{
       const nc=R[b.role]?.night;
       if(actsIn(b.role,S.step)&&!(nc.once&&b.used)){
@@ -750,7 +751,7 @@ function botTick(){
   if(S.phase==='day'&&!S.hunt){
     const vk=VOTE?VOTE.opener+VOTE.target+(VOTE.at||'')+S.n:'';
     if(VOTE&&VOTE.status==='second'){const c=bots.find(b=>b.alive&&b.id!==VOTE.opener&&b.id!==VOTE.target);if(c)later('2'+vk,()=>voteTx(v=>v&&v.status==='second'?{...v,status:'voting',second:c.id}:undefined))}
-    if(VOTE&&VOTE.status==='voting')bots.filter(b=>b.alive&&(VOTE.votes||{})[b.id]===undefined).forEach(b=>later('v'+vk+b.id,()=>bput(`vote/votes/${b.id}`,Math.random()<.55?1:0)));
+    if(VOTE&&VOTE.status==='voting')bots.filter(b=>b.alive&&!b.novote&&(VOTE.votes||{})[b.id]===undefined).forEach(b=>later('v'+vk+b.id,()=>bput(`vote/votes/${b.id}`,Math.random()<.55?1:0)));
     /* Autojuego: si no hubo votación hoy, un bot abre una; después de la votación, la mesa se va a dormir. */
     if(AUTO&&!VOTE){
       const k='auto'+S.n+'|'+(S.res?S.res.at:'0')+(MEM.g||'');
@@ -766,10 +767,13 @@ function botTick(){
 async function syncSecrets(){
   const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=MEM.used||{},LA=MEM.last||{},u={};
   all.forEach(x=>{
-    const b=`rooms/${code}/secret/${x.id}/`,isP=!!R[x.role]?.pack;
+    const b=`rooms/${code}/secret/${x.id}/`,isP=!!R[x.role]?.pack,kin=kinOf(all,x);
     u[b+'pack']=isP||null;
     u[b+'mates']=isP&&pk.length>1?pk.filter(i=>i!==x.id):null;
-    u[b+'loverRole']=x.lover&&P(x.lover)?P(x.lover).role:null;
+    u[b+'kin']=kin.length?kin:null;
+    /* Rol de cada vinculado, para los vínculos que lo muestran (amantes). */
+    const lr=Object.fromEntries(Object.entries(x.links||{}).filter(([t,o])=>LINKS[t]?.showRole&&P(o)).map(([t,o])=>[t,P(o).role]));
+    u[b+'linkRoles']=Object.keys(lr).length?lr:null;
     u[b+'used']=U[x.role]?true:null;
     u[b+'last']=LA[x.role]||null;
   });
@@ -777,7 +781,7 @@ async function syncSecrets(){
 }
 
 async function startGame(){
-  const ids=Object.keys(PL),sp=specials().filter(k=>CFG.roles[k]),deck=buildDeck(ids.length,CFG.wolves,sp);
+  const ids=Object.keys(PL),deck=buildDeck(ids.length,CFG.wolves,spList());
   const u={[`rooms/${code}/mem`]:{g:Date.now()},[`rooms/${code}/chron`]:null,
     [`rooms/${code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,reveal:!!CFG.reveal,deck:deckCount(deck)}};
   pre=null;LOG=[];
@@ -806,7 +810,7 @@ async function loop(N,msg){
   await put('s',{phase:'end',winner:w,msg:last||''});
   /* pre tiene el anuncio pendiente (si la pantalla de muertes ya lo dijo, está vacío). */
   const p0=pre;pre=null;
-  await say(((p0||'')+' '+pick(LINES.win[w])).trim());
+  await say(((p0||'')+' '+pick(LINES.win[w]||[winText(w)])).trim());
 }
 
 async function resumeHost(){
@@ -823,49 +827,65 @@ async function resumeHost(){
   else if(p==='day')loop(n,S.msg);
 }
 
-async function callLovers(N){
-  const o='Amantes, abran los ojos.',c='Amantes, cierren los ojos.';
-  await put('s',{phase:'night',n:N,step:'amantes',key:N+'amantes',msg:o});await say(o);await nap(9000);
+/* Despierta a los recién vinculados para que se reconozcan (por ejemplo, los amantes). Se describe en LINKS[tipo].wake. */
+async function wakeLinked(N,type){
+  const w=LINKS[type]?.wake;if(!w)return;
+  const o=`${w.call}, ${w.plural?'abran':'abre'} los ojos.`,c=`${w.call}, ${w.plural?'cierren':'cierra'} los ojos.`;
+  await put('s',{phase:'night',n:N,step:'wake_'+type,key:N+'wake_'+type,msg:o});await say(o);await nap((w.secs||9)*1000);
   await put('s',{phase:'night',n:N,msg:c});await say(c);await nap(2000);
 }
 
-/* Muertes en cadena: amantes y ganchos onDeath de cada ficha (Cazador). Devuelve los anuncios. */
-async function kill(ids,why){
-  const out=[],q=ids.map(id=>({id,why}));
+/* Muertes en cadena. list: [{id, why(nombre)->texto, cause}].  cause: 'night' | 'lynch' | 'dayfx' | 'link' | 'shot'.
+   Aplica los vínculos (LINKS: morir con la pareja o cambiar de rol) y el gancho onDeath de cada ficha (disparo del Cazador).
+   Devuelve los anuncios. */
+async function kill(list){
+  const out=[],q=[...list];let conv=false;
   while(q.length){
-    const {id,why:w}=q.shift(),p=P(id);
+    const {id,why:w,cause}=q.shift(),p=P(id);
     if(!p||!p.alive)continue;
     await put(`players/${id}/alive`,false);
     let tx=w(p.name);
     if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx+=` Era ${R[p.role].n}.`}
     out.push(tx);killed.push({name:p.name,text:tx});log(`☠️ ${tx}${CFGR.reveal?'':` (era ${R[p.role].n})`}`);
-    if(p.lover&&PL[p.lover]&&PL[p.lover].alive)q.push({id:p.lover,why:n=>`${n} murió de amor.`});
-    if(R[p.role]?.onDeath==='shoot'&&alive().length){
+    for(const fx of partnerEffects(ls(),id)){
+      const L=LINKS[fx.type];
+      if(fx.action==='die')q.push({id:fx.id,why:L.deathText||(n=>`${n} murió.`),cause:'link'});
+      else if(fx.action&&fx.action.convert){
+        const r=fx.action.convert;conv=true;
+        await put(`secret/${fx.id}/role`,r);
+        log(`${L.ic} ${PL[fx.id]?.name} se convirtió en ${R[r].n} al morir su ${L.n}.`);
+        await put(`secret/${fx.id}/note`,L.convertText||`Murió tu ${L.n}. Ahora sos ${R[r].n}.${R[r].pack?' Desde la próxima noche actuás con tu nueva manada.':''}`);
+      }
+    }
+    if(deathAction(p,cause)==='shoot'&&alive().length){
       const lim=turnLimit();
-      await put('s',{phase:S.phase,n:S.n,hunt:true,key:'hunt'+id+(S.n||0),tl:lim||null,msg:'El Cazador elige a quién disparar.',sus:S.sus||null,until:S.until||null});
+      await put('s',{phase:S.phase,n:S.n,hunt:true,key:'hunt'+id+(S.n||0),tl:lim||null,msg:`${R[p.role].n}: elige a quién llevarse.`,sus:S.sus||null,until:S.until||null});
       await put(`players/${id}/shoot`,true);
       skip=false;let to=false;const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
       await until(()=>PL[id].shootT||skip||to);clearTimeout(tt);skip=false;
       const t=PL[id].shootT;
       await put(`players/${id}/shoot`,null);await put(`players/${id}/shootT`,null);
-      if(t){log(`🏹 ${p.name} disparó a ${PL[t]?.name}.`);q.push({id:t,why:n=>`${n} murió por el disparo del Cazador.`})}
+      if(t){log(`🏹 ${p.name} disparó a ${PL[t]?.name}.`);q.push({id:t,why:n=>`${n} murió por el disparo de ${p.name}.`,cause:'shot'})}
       else log(`🏹 ${p.name} no llegó a disparar.`);
     }
   }
+  if(conv)await syncSecrets();
   return out;
 }
 
-/* Un turno de la noche: llama al rol, espera su acción (con tiempo límite), la registra y lo despide. */
+/* Un turno de la noche: llama al rol, espera su acción (con tiempo límite), la registra y lo despide.
+   Si el rol es de grupo (manada), votan juntos y cuenta la mayoría; si no, cada copia del rol actúa por separado.
+   Devuelve los tipos de vínculo creados en este turno, para despertar a los vinculados. */
 async function runStep(N,k,q){
-  const r=R[k].night,key=N+k,grp=!!r.group;
-  const live=alive().filter(p=>actsIn(p.role,k)&&!(R[p.role].night.once&&(MEM.used||{})[p.role]));
+  const r=R[k].night,key=N+k,grp=!!r.group,used=MEM.used||{};
+  const live=alive().filter(p=>actsIn(p.role,k)&&!(R[p.role].night.once&&used[p.role]));
   const open=`${r.call}, ${r.plural?'abran':'abre'} los ojos.`,close=`${r.call}, ${r.plural?'cierren':'cierra'} los ojos.`;
-  const lim=live.length?turnLimit():0;
-  let to=false,loved=false;
+  const lim=live.length?turnLimit():0,wakes=[];
+  let to=false;
   await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
   const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
   if(R[k].pack){AMB.howl();await nap(2200)}
-  await say((LINES.open[k]?pick(LINES.open[k])+' ':'')+open);
+  await say((r.lines?pick(r.lines)+' ':'')+open);
   if(live.length){
     skip=false;let tm=0;
     const voted=()=>live.every(p=>ACT[p.id]&&ACT[p.id].key===key);
@@ -877,21 +897,40 @@ async function runStep(N,k,q){
     clearTimeout(tm);skip=false;
     const acted=live.filter(p=>ACT[p.id]&&ACT[p.id].key===key);
     if(!acted.length)log(`${R[k].ic} ${R[k].n}: no actuó a tiempo.`);
-    else{
-      const t=r.pick===2?ACT[acted[0].id].t:tally(cur());
-      if(t==='none'||(r.pick===2&&!Array.isArray(t)))log(`${R[k].ic} ${R[k].n} decidió no hacer nada.`);
-      else if(r.effect==='love'){
-        loved=true;log(r.chron(nmT(t)));
-        await update(ref(db),{[`rooms/${code}/secret/${t[0]}/lover`]:t[1],[`rooms/${code}/secret/${t[1]}/lover`]:t[0]});await syncSecrets();
-      }else if(r.effect==='inspect'){
+    const infos=[];
+    for(const unit of grp?(acted.length?[acted]:[]):acted.map(a=>[a])){
+      const ids=unit.map(x=>x.id),eff=r.effect;
+      const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
+      if(isBlocked(q,ids)){
+        log(`${R[k].ic} ${R[k].n} fue bloqueado esta noche.`);
+        if(eff==='inspect')infos.push([ids[0],'Esta noche no pudiste ver nada.']);
+        continue;
+      }
+      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].ic} ${R[k].n} decidió no hacer nada.`);continue}
+      if(r.once)q.push({type:'used',by:k});
+      if(eff==='link'){
+        /* Dos objetivos: quedan vinculados entre sí. Uno: quien actúa queda vinculado a su objetivo. */
+        const L=LINKS[r.link],[a,b]=Array.isArray(t)?t:[ids[0],t],u={};
+        u[`rooms/${code}/secret/${a}/links/${r.link}`]=b;
+        if(L.mutual)u[`rooms/${code}/secret/${b}/links/${r.link}`]=a;
+        log(r.chron(nmT(t)));
+        await update(ref(db),u);await syncSecrets();
+        if(L.wake&&!wakes.includes(r.link))wakes.push(r.link);
+      }else if(eff==='inspect'){
         const tp=P(t);
-        if(tp){log(`${r.chron(tp.name)} Resultado: ${R[tp.role].n}.`);await put(`secret/${acted[0].id}/info`,`${tp.name} es ${R[tp.role].n}.`);await nap(6000);await put(`secret/${acted[0].id}/info`,null)}
-      }else{log(r.chron(nmT(t)));q.push({type:r.effect,t,prio:r.prio||0,by:k})}
+        if(tp){const txt=inspectText(tp.name,tp,r.reveal);log(`${r.chron(tp.name)} Resultado: ${txt}`);infos.push([ids[0],txt])}
+      }else{log(r.chron(nmT(t)));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
+    }
+    /* Resultados de investigaciones: cada uno ve el suyo unos segundos. */
+    if(infos.length){
+      for(const [id,txt] of infos)await put(`secret/${id}/info`,txt);
+      await nap(6000);
+      for(const [id] of infos)await put(`secret/${id}/info`,null);
     }
   }else await nap(4000+Math.random()*3000);
   clearTimeout(tt);
   await put('s',{phase:'night',n:N,msg:close});await say(close);await nap(2000);
-  return loved;
+  return wakes;
 }
 
 /* La noche guarda su progreso en mem/night (turnos terminados y acciones registradas).
@@ -911,8 +950,8 @@ async function night(N){
   }
   for(const k of nightSteps(new Set(ls().map(p=>p.role)),N)){
     if(done.has(k))continue;
-    const loved=await runStep(N,k,q);
-    if(loved)await callLovers(N);
+    const wakes=await runStep(N,k,q);
+    for(const t of wakes)await wakeLinked(N,t);
     done.add(k);await ck();
   }
   await put('s',{phase:'night',n:N,msg:'Amanece.'});await say(pick(LINES.dawn));
@@ -923,8 +962,8 @@ async function night(N){
   susTxt=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,c])=>`${PL[id].name} (${c})`).join(', ');
   await put('sus',null);
   /* Resolución pura (engine.js) y aplicación de sus resultados. */
-  const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles);
-  const u={[`rooms/${code}/mem/last`]:Object.fromEntries(q.filter(e=>e.by&&typeof e.t==='string').map(e=>[e.by,e.t]))};
+  const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,MEM.hits||{});
+  const u={[`rooms/${code}/mem/last`]:Object.fromEntries(q.filter(e=>e.by&&typeof e.t==='string').map(e=>[e.by,e.t])),[`rooms/${code}/mem/hits`]:s.hits};
   q.filter(e=>R[e.by]?.night?.once).forEach(e=>u[`rooms/${code}/mem/used/${e.by}`]=true);
   Object.entries(s.roles).forEach(([id,r])=>{if(roles[id]!==r)u[`rooms/${code}/secret/${id}/role`]=r});
   await update(ref(db),u);
@@ -935,11 +974,13 @@ async function night(N){
   }
   for(const id of s.converted){
     const r=s.roles[id];log(`🩸 ${PL[id].name} fue atacado y se convirtió en ${R[r].n}.`);
-    await put(`secret/${id}/note`,`Los lobos te atacaron y te convertiste en ${R[r].n}. Actuás con ellos desde la próxima noche. Tus compañeros: ${packNames(id)||'ninguno'}.`);
+    await put(`secret/${id}/note`,`Te atacaron y te convertiste en ${R[r].n}.${R[r].pack?` Actuás con tu nueva manada desde la próxima noche. Tus compañeros: ${packNames(id)||'ninguno'}.`:''}`);
   }
-  s.saved.forEach(id=>log(`✨ ${PL[id].name} sobrevivió al ataque gracias a la protección.`));
+  for(const [t,g] of s.guarded)log(`🛡️ ${PL[g].name} recibió el ataque dirigido a ${PL[t].name}.`);
+  s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(`✨ ${PL[id].name} sobrevivió al ataque gracias a la protección.`));
+  for(const id of s.resisted){log(`💪 ${PL[id].name} resistió el ataque.`);await put(`secret/${id}/note`,'Esta noche te atacaron, pero resististe.')}
   killed=[];
-  const out=await kill(s.dead,n=>`${n} fue devorado por los lobos.`);
+  const out=await kill(s.dead.map(d=>({id:d.id,why:R[d.by]?.night?.killText||(n=>`${n} murió durante la noche.`),cause:'night'})));
   if(out.length){await showDeaths(killed,pick(LINES.dead)+' '+out.join(' '));pre=''}
   else pre=pick(LINES.none);
   return out.length?out.join(' '):'Esta noche no murió nadie.';
@@ -947,7 +988,7 @@ async function night(N){
 
 const dayReq=()=>ls().find(p=>DACT[p.id]&&p.alive&&R[p.role]?.day);
 /* La votación termina cuando votaron todos los vivos conectados; la mesa también puede cerrarla a mano. */
-const voteDone=()=>alive().filter(p=>p.online!==false).every(p=>(VOTE.votes||{})[p.id]!==undefined);
+const voteDone=()=>alive().filter(p=>p.online!==false&&!p.novote).every(p=>(VOTE.votes||{})[p.id]!==undefined);
 
 /* Devuelve el último anuncio del día. Si hay ganador, no lo dice: lo dice loop() junto con el resultado. */
 async function day(msg,N){
@@ -970,14 +1011,28 @@ async function day(msg,N){
       if(dc.once)await put(`mem/used/${dp.role}`,true);
       await syncSecrets();
       log(dc.chron(PL[tg]?.name||'?'));
-      const fx=DAYFX[dc.effect](P(id),P(tg)),o=fx.dies?await kill([fx.dies],fx.text):[];
+      const fx=DAYFX[dc.effect](P(id),P(tg)),o=fx.dies?await kill([{id:fx.dies,why:fx.text,cause:'dayfx'}]):[];
       m=o.join(' ')||'No pasó nada.';
     }else{
       closeV=false;
-      const v=VOTE,A=alive(),vr=voteResult(v.votes,A.length),tn=PL[v.target]?.name||'?';
+      const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?';
       VOTE=null;await put('vote',null);
       log(`🗳️ Votación contra ${tn}: a favor ${vr.yes}, en contra ${vr.no}${vr.miss?`, sin votar ${vr.miss}`:''}.${vr.out?'':' Se salvó.'}`);
-      const o=vr.out?await kill([v.target],n=>`${n} fue eliminado por votación.`):[`${tn} se salva.`];
+      let o;
+      if(!vr.out)o=[`${tn} se salva.`];
+      else{
+        /* Gancho onLynch de la ficha: algunos roles sobreviven a la primera votación (y pueden quedar revelados o sin voto). */
+        const tp=P(v.target),lo=tp?lynchOutcome(tp):{dies:true};
+        if(lo.dies)o=await kill([{id:v.target,why:n=>`${n} fue eliminado por votación.`,cause:'lynch'}]);
+        else{
+          const w={[`rooms/${code}/players/${v.target}/spared`]:true};
+          if(lo.reveal)w[`rooms/${code}/players/${v.target}/shown`]=tp.role;
+          if(lo.noVote)w[`rooms/${code}/players/${v.target}/novote`]=true;
+          await update(ref(db),w);
+          const tx=lo.text(tn)+(lo.reveal?` Era ${R[tp.role].n}.`:'');
+          log(`🛡️ ${tx}`);o=[tx];
+        }
+      }
       m=o.join(' ')+` A favor: ${vr.yes}. En contra: ${vr.no}.${vr.miss>0?` Sin votar: ${vr.miss}.`:''}`;
       res={t:tn,...vr,at:Date.now()};
     }
@@ -992,7 +1047,7 @@ async function day(msg,N){
 async function rematch(){
   const u={},b=`rooms/${code}/`,now=Date.now();
   ['secret','act','dact','sus','pack','vote','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
-  Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null});
+  Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null});
   u[b+'createdAt']=now;u[`roomIdx/${code}`]=now;u[b+'s']={phase:'lobby'};
   skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;LOG=[];BOTQ.clear();
   await update(ref(db),u);
