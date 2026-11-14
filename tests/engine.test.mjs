@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,inspectText,resolveNight,
-  deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from '../engine.js';
+  deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount,weight,balance} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
 const fixed=v=>()=>v;
@@ -16,6 +16,7 @@ test('todas las fichas tienen nombre, ícono, descripción y equipo', ()=>{
   for(const [k,r] of Object.entries(R)){
     assert.ok(r.n&&r.ic&&r.desc,`${k} incompleta`);
     assert.ok(['aldea','lobos','solo'].includes(r.team),`${k} sin equipo válido`);
+    assert.equal(typeof r.w,'number',`${k} sin peso de balance (w)`);
     if(r.night){
       assert.equal(typeof r.night.targets,'function',`${k} sin targets`);
       assert.ok(r.night.call&&r.night.ask,`${k} sin textos`);
@@ -268,4 +269,14 @@ test('checkSetup, buildDeck y roles repetidos', ()=>{
     assert.equal(checkSetup(9,2,['hermana_t','hermana_t','hermana_t']),null);
     assert.deepEqual(deckCount(buildDeck(9,2,['hermana_t','hermana_t'],fixed(0))),{lobo:2,hermana_t:2,aldeano:5});
   });
+});
+
+/* ---------- Balance ---------- */
+
+test('balance: suma de pesos del mazo', ()=>{
+  assert.equal(weight('aldeano'),1);
+  assert.equal(weight('lobo'),-6);
+  assert.equal(weight('inexistente'),0);
+  /* 2 lobos (-12) + vidente (7) + doctor (4) + 3 aldeanos (3) = 2 */
+  assert.equal(balance(['lobo','lobo','vidente','doctor','aldeano','aldeano','aldeano']),2);
 });
