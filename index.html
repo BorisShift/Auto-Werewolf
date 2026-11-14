@@ -155,7 +155,7 @@ const fbApp=initializeApp({
    2) Para probar en tu computadora (localhost), la consola del navegador muestra un "debug token": registralo en App Check → Administrar tokens de depuración.
    3) Cuando las métricas de App Check muestren solo solicitudes verificadas, activá "Aplicar" para Realtime Database.
    Mientras APPCHECK_SITE_KEY esté vacía, la app funciona igual pero sin esta protección. */
-const APPCHECK_SITE_KEY='';
+const APPCHECK_SITE_KEY='6LcWeB8uAAAAAPPCX82l_Fpu06r1yW0m7pa7TzCy';
 if(APPCHECK_SITE_KEY){
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
   try{initializeAppCheck(fbApp,{provider:new ReCaptchaV3Provider(APPCHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('App Check',e)}
