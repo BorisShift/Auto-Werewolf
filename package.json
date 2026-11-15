@@ -1,5 +1,5 @@
 {
-  "name": "lobos",
+  "name": "auto-werewolf",
   "private": true,
   "description": "Narrador automático de Hombres Lobo.",
   "type": "module",

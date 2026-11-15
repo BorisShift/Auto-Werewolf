@@ -14,18 +14,33 @@
       "$code": {
         ".read": "auth != null && data.child('host').val() === auth.uid",
         ".write": "auth != null && (data.child('host').val() === auth.uid || ((!data.exists() || data.child('createdAt').val() < now - 43200000) && newData.child('host').val() === auth.uid) || (!newData.exists() && data.child('createdAt').val() < now - 43200000))",
-        "host": { ".validate": "newData.val() === auth.uid" },
-        "s": { ".read": "auth != null" },
-        "cfg": { ".read": "auth != null" },
-        "reveal": { ".read": "auth != null" },
-        "chron": { ".read": "auth != null" },
+        "host": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "s": {
+          ".read": "auth != null"
+        },
+        "cfg": {
+          ".read": "auth != null"
+        },
+        "reveal": {
+          ".read": "auth != null"
+        },
+        "chron": {
+          ".read": "auth != null"
+        },
         "vote": {
           ".read": "auth != null",
-          ".write": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).child('alive').val() === true && root.child('rooms').child($code).child('s').child('phase').val() === 'day' && ((!data.exists() && newData.child('opener').val() === auth.uid && newData.child('status').val() === 'second' && newData.child('target').isString() && newData.child('target').val() !== auth.uid && root.child('rooms').child($code).child('players').child(newData.child('target').val()).child('alive').val() === true && !newData.child('votes').exists() && !newData.child('second').exists()) || (data.exists() && !newData.exists() && data.child('opener').val() === auth.uid && data.child('status').val() === 'second') || (data.child('status').val() === 'second' && newData.child('status').val() === 'voting' && newData.child('second').val() === auth.uid && data.child('opener').val() !== auth.uid && data.child('target').val() !== auth.uid && newData.child('opener').val() === data.child('opener').val() && newData.child('target').val() === data.child('target').val() && newData.child('at').val() === data.child('at').val() && !newData.child('votes').exists()))",
-          "votes": {
-            "$uid": {
-              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('rooms').child($code).child('players').child(auth.uid).child('alive').val() === true && !root.child('rooms').child($code).child('players').child(auth.uid).child('novote').exists() && root.child('rooms').child($code).child('vote').child('status').val() === 'voting'",
-              ".validate": "newData.val() === 0 || newData.val() === 1"
+          ".write": "auth != null && root.child('rooms').child($code).child('players').child(auth.uid).child('alive').val() === true && root.child('rooms').child($code).child('s').child('phase').val() === 'day' && ((!data.exists() && newData.child('opener').val() === auth.uid && newData.child('status').val() === 'second' && newData.child('at').isNumber() && newData.child('target').isString() && newData.child('target').val() !== auth.uid && root.child('rooms').child($code).child('players').child(newData.child('target').val()).child('alive').val() === true && !newData.child('votes').exists() && !newData.child('second').exists()) || (data.exists() && !newData.exists() && data.child('opener').val() === auth.uid && data.child('status').val() === 'second') || (data.child('status').val() === 'second' && newData.child('status').val() === 'voting' && newData.child('second').val() === auth.uid && data.child('opener').val() !== auth.uid && data.child('target').val() !== auth.uid && newData.child('opener').val() === data.child('opener').val() && newData.child('target').val() === data.child('target').val() && newData.child('at').val() === data.child('at').val() && !newData.child('votes').exists()))"
+        },
+        "ballots": {
+          ".read": "auth != null && root.child('rooms').child($code).child('cfg').child('openVote').val() === true",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && (!data.exists() || data.child('at').val() !== root.child('rooms').child($code).child('vote').child('at').val()) && root.child('rooms').child($code).child('players').child(auth.uid).child('alive').val() === true && !root.child('rooms').child($code).child('players').child(auth.uid).child('novote').exists() && root.child('rooms').child($code).child('vote').child('status').val() === 'voting'",
+            ".validate": "newData.hasChildren(['at','v']) && newData.child('at').val() === root.child('rooms').child($code).child('vote').child('at').val() && (newData.child('v').val() === 0 || newData.child('v').val() === 1)",
+            "$other": {
+              ".validate": "$other === 'at' || $other === 'v'"
             }
           }
         },
@@ -33,7 +48,9 @@
           ".read": "auth != null",
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('s').child('phase').val() === 'lobby' && (!newData.exists() || (newData.child('alive').val() === true && !newData.child('shoot').exists() && !newData.child('shown').exists() && !newData.child('bot').exists() && !newData.child('spared').exists() && !newData.child('novote').exists() && !newData.child('lynched').exists()))",
-            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
+            },
             "online": {
               ".write": "auth != null && auth.uid === $uid",
               ".validate": "newData.isBoolean() && newData.parent().child('name').exists()"
@@ -51,7 +68,9 @@
         "secret": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
-            "note": { ".write": "auth != null && auth.uid === $uid && !newData.exists()" }
+            "note": {
+              ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+            }
           }
         },
         "act": {

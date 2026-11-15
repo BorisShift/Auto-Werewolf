@@ -56,7 +56,7 @@
    day                  acción de día: {once, effect, label, ask, targets, chron}. */
 export const R={
   cupido:{n:'Cupido',
-    abbr:"Cp",how:"La primera noche elegís a dos jugadores (podés incluirte). Quedan enamorados: el narrador los despierta para que se reconozcan y cada uno ve en su carta quién es su amante y qué rol tiene.",
+    abbr:"Cp",how:"La primera noche elegís a dos jugadores (podés incluirte). Quedan enamorados, pero nadie se despierta: al cerrar tu turno el narrador avisa que revisen su carta durante el día. Al amanecer, la carta de cada amante muestra de quién está enamorado y qué rol tiene.",
     cases:["Si uno de los amantes muere, por la causa que sea, el otro muere de amor en ese mismo momento.", "Si enamorás a un aldeano y a un lobo, cada uno sigue jugando para su bando, pero además tienen una victoria propia: si quedan los dos solos con vida, ganan los amantes y pierden todos los demás.", "Los amantes que son del mismo bando también pueden ganar con su bando de la forma normal.", "Vos ganás con la aldea, aunque los amantes sean de otro bando (salvo que te hayas elegido a vos).", "Solo actuás la primera noche; después sos un aldeano más."],
    ic:'💘',team:'aldea',w:-3,
     desc:'La primera noche unís a dos jugadores como amantes. Si uno muere, el otro también.',
@@ -232,12 +232,13 @@ export const R={
    mutual            los dos quedan vinculados entre sí (si no, solo quien eligió conoce al otro).
    showRole          cada uno ve el rol del otro.
    onPartnerDeath    'die' (muere con él) | {convert:'rol'} (cambia de rol cuando el otro muere).
-   wake              {call, plural, secs}: después de crear el vínculo, el narrador despierta a los vinculados para que se reconozcan.
+   notice            lo que dice el narrador después de crear el vínculo (sin despertar a nadie).
+   Los vinculados ven el vínculo en su carta recién al amanecer (secret/{id}/linksAt/{tipo} = noche en que se creó).
    deathText(n)      anuncio cuando muere por el vínculo.
    convertText       aviso privado cuando cambia de rol por el vínculo. */
 export const LINKS={
   love:{n:'amante',ic:'💘',mutual:true,showRole:true,onPartnerDeath:'die',
-    wake:{call:'Amantes',plural:true,secs:9},
+    notice:'Las flechas de Cupido ya encontraron su destino. Durante el día, revisen su carta: si fueron elegidos, ahí van a ver de quién están enamorados y qué rol tiene.',
     deathText:n=>`${n} murió de amor.`}
 };
 export const linkOf=(p,type)=>p&&p.links?p.links[type]:undefined;
