@@ -14,10 +14,10 @@ permissions:
   pages: write
   id-token: write
 
-# Si se suben dos cambios seguidos, se publica solo el último.
+# Si se suben dos cambios seguidos, se publican en orden, sin cortar una publicación a medias.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publicar:
@@ -36,9 +36,10 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html engine.js i18n.js sw.js manifest.webmanifest icons _site/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # Estas tres acciones van juntas: si se actualiza una, conviene actualizar las tres a sus versiones actuales.
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
