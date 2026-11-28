@@ -269,6 +269,12 @@ body.host .verdict{font-size:26px}
 .grecaptcha-badge{visibility:hidden}
 .rcn{margin:22px 0 0;text-align:center;font-size:11.5px;color:var(--mut)}
 .rcn a{color:inherit}
+/* Mensaje del narrador dentro de una tarjeta (votación, fin del debate): más chico que el de la fase. */
+body .msg.sm,body.host .msg.sm{font:500 16px/1.45 var(--ui);max-width:none;margin:8px 0 0}
+body.host .msg.sm{font-size:20px}
+body .msg.sm.tr,body.host .msg.sm.tr{font:italic 500 14px/1.45 var(--ui);margin-top:4px}
+body.host .msg.sm.tr{font-size:17px}
+#hdr .ib:disabled{opacity:.35;cursor:default}
 .gsw{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:12px 0 2px;font-size:13.5px;color:var(--mut)}
 .gsw .more{padding:4px 0}
 .lang.sm button{padding:5px 12px;font-size:13px}
@@ -293,7 +299,7 @@ import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/fi
 import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
    mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
-import {LANG,setLang,T,RT,rn,M,Min,otherLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
+import {LANG,setLang,T,RT,rn,M,Min,otherLang,inLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
@@ -316,6 +322,8 @@ const db=getDatabase(fbApp),auth=getAuth(fbApp);
 /* ?test: cada pestaña es un jugador distinto (para probar en una sola computadora).
    ?sim: la mesa puede agregar bots que juegan solos, con narración rápida y autojuego opcionales. */
 const QS=new URLSearchParams(location.search),TEST=QS.has('test'),SIM=QS.has('sim');
+/* ?ver=ABCD: vista para el proyector. Solo lee lo público de la sala (fase, mensajes, jugadores, votación): no tiene controles, no habla y no ve roles secretos. */
+const VER=(QS.get('ver')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);let VIEW=false;
 let FAST=SIM,AUTO=SIM;
 
 const $=document.getElementById('app');
@@ -536,6 +544,8 @@ let RATE=1;try{const r=+localStorage.getItem('aw-rate');if(RATES.some(([v])=>v==
 const rateLabel=()=>T((RATES.find(([v])=>v===RATE)||RATES[3])[1]);
 /* Lo último que dijo el narrador, para el botón Repetir. talking: está hablando ahora. */
 let lastSay=null,talking=false;
+/* Botón Repetir: gris (desactivado) mientras el narrador habla o si todavía no dijo nada. */
+const rptSync=()=>{const rp=document.getElementById('rpt');if(rp)rp.disabled=talking||!lastSay};
 const vKey=()=>LANG==='en'?'aw-voz-en':'aw-voz';
 const isNat=v=>!!v&&/natural|neural|online/i.test(v.name);
 const vScore=v=>{
@@ -575,9 +585,9 @@ function say(x){
   return new Promise(res=>{
     const ss=window.speechSynthesis;
     if(!ss){setTimeout(res,800+t.length*60);return}
-    ss.cancel();AMB.duck(true);talking=true;
+    ss.cancel();AMB.duck(true);talking=true;rptSync();
     const parts=chunks(t),v=curV();
-    let left=parts.length,d=0;const fin=()=>{if(!d){d=1;if(my===sayId){AMB.duck(false);talking=false}res()}};
+    let left=parts.length,d=0;const fin=()=>{if(!d){d=1;if(my===sayId){AMB.duck(false);talking=false;rptSync()}res()}};
     setTimeout(fin,6000+t.length*160);
     const done=()=>{if(my!==sayId||--left<=0)fin()};
     for(const p of parts){
@@ -606,7 +616,7 @@ function listen(){
   const o=ref(db,b+`/players/${me}/online`);
   onValue(ref(db,'.info/connected'),x=>{
     const ok=!!x.val();conn(ok);
-    if(ok&&!isHost){onDisconnect(o).set(false);set(o,true).catch(()=>{})}
+    if(ok&&!isHost&&!VIEW){onDisconnect(o).set(false);set(o,true).catch(()=>{})}
   });
   L('/s',x=>{if(!x.exists()){if(!isHost)leave(T('La mesa cerró la sala.'),true);return}S=x.val();draw();ping()});
   L('/players',x=>{PL=x.val()||{};plLoaded=true;draw();ping()});
@@ -622,7 +632,7 @@ function listen(){
     L('/mem',x=>{MEM=x.val()||{};memLoaded=true;ping()});
     L('/sus',x=>{SUS=x.val()||{};ping()});
     allBal();
-  }else{
+  }else if(!VIEW){
     L(`/ballots/${me}`,x=>{if(!balSub){BAL={[me]:x.val()};mergeVote();draw()}});
     /* El canal de la manada solo se puede leer siendo parte de ella: se abre cuando el rol pasa a ser de la manada. */
     L(`/secret/${me}`,x=>{SEC={[me]:x.val()||{}};if(SEC[me].pack&&!packSub){packSub=true;onValue(ref(db,b+'/pack'),y=>{PACK=y.val()||{};draw()},()=>{packSub=false;PACK={}})}draw()});
@@ -636,7 +646,7 @@ function listen(){
     VRAW=x.val();mergeVote();if(!VOTE||VOTE.status!=='voting')closeV=false;
     draw();ping();
     const k=VOTE?VOTE.status+VOTE.target+(VOTE.at||''):'';
-    if(isHost&&k!==lv){lv=k;if(VOTE&&VOTE.status==='voting')AMB.fx('votacion');if(VOTE)say(VOTE.status==='second'?T('{o} abre una votación contra {t}. ¿Alguien la secunda?',{o:PL[VOTE.opener]?.name,t:PL[VOTE.target]?.name}):T('Votación abierta contra {t}. Todos voten.',{t:PL[VOTE.target]?.name}))}
+    if(isHost&&k!==lv){lv=k;if(VOTE&&VOTE.status==='voting')AMB.fx('votacion');if(VOTE)say(vSay())}
   });
 }
 
@@ -714,17 +724,24 @@ function chronView(){
   const L=arr(CHRON);if(!L.length)return '';
   /* Cada entrada es un mensaje de la mesa ({h: encabezado, t: texto}): se arma en el idioma de este celular. */
   const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
-  return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
 }
 /* Modo simulación: la mesa ve todos los roles para poder verificar lo que pasa. */
 const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role,x.g))}`:'—'}</b></div>`).join('')}</div>`:'';
 /* Temporizador de debate: solo en la mesa, se actualiza dos veces por segundo sin redibujar la pantalla. */
+let timerDrawn=null;
+/* Lo que dice el narrador sobre la votación en curso (también se muestra en las tarjetas, con su traducción). */
+const vSay=()=>VOTE?(VOTE.status==='second'?mk('vcall',{o:PL[VOTE.opener]?.name||'?',t:PL[VOTE.target]?.name||'?'}):mk('vopen',{t:PL[VOTE.target]?.name||'?'})):null;
+/* Aviso de fin del debate, debajo del reloj. */
+const timeUp=()=>S.until&&Date.now()>=S.until&&!VOTE?msgP(mk('dtime'),' sm'):'';
 function tickTimer(){
-  if(!isHost||!S||S.phase!=='day'||!S.until)return;
+  if(!(isHost||VIEW)||!S||S.phase!=='day'||!S.until)return;
   const r=Math.max(0,S.until-Date.now()),el=document.getElementById('tmr');
   if(el){const s=Math.ceil(r/1000);el.textContent=r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!');el.parentElement.classList.toggle('low',r<30000)}
+  if(!r&&timerDrawn!==S.until){timerDrawn=S.until;draw()}
+  if(!isHost)return;
   if(r>0&&r<=30000&&tickSaid!==S.until){tickSaid=S.until;AMB.fx('reloj')}
-  if(!r&&timerSaid!==S.until&&!VOTE){timerSaid=S.until;say(T('Se terminó el tiempo de debate. Es momento de votar o de ir a dormir.'))}
+  if(!r&&timerSaid!==S.until&&!VOTE){timerSaid=S.until;say(mk('dtime'))}
 }
 setInterval(tickTimer,500);
 /* Pantalla de muertes en la mesa: fundido a negro, nombres en grande y el narrador lo anuncia. */
@@ -784,6 +801,7 @@ const loadQR=()=>qrLib||(qrLib=new Promise((res,rej)=>{
   const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
   s.onload=()=>window.qrcode?res(window.qrcode):rej();s.onerror=()=>{qrLib=null;rej()};document.head.appendChild(s);
 }));
+const viewURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('ver',code);return u.toString()};
 const joinURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('sala',code);return u.toString()};
 function showQR(){
   loadQR().then(qrcode=>{
@@ -913,6 +931,7 @@ function drawHost(){
       $.innerHTML=`<div class="cols lt"><div>
       <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Cada jugador escanea el QR con la cámara del celular, o entra con este código.')}</p></div>
       <div class="card"><div class="ch"><h2>${T('Jugadores')}</h2><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
+      <div class="card"><h2>${T('Vista para el proyector')}</h2><p class="sub">${T('Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.')}</p><a class="btn alt" href="${esc(viewURL())}" target="_blank" rel="noopener">${T('Abrir la vista para el proyector')}</a></div>
       ${SIM?`<div class="card sim"><div class="ch"><h2>${T('Simulación')}</h2><span class="tag">${T('prueba')}</span></div><p class="sub">${T('Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.')}</p>
         <div class="grid"><button id="b1">${T('Agregar 1 bot')}</button><button id="b5">${T('Agregar 5 bots')}</button></div>
         <div style="margin-top:12px">${opt('fa',FAST,T('Narración rápida'),T('Sin voz y con pausas mínimas.'))}${opt('au',AUTO,T('Autojuego'),T('Los bots votan y la mesa pasa a la noche sola.'))}</div></div>`:''}
@@ -984,8 +1003,8 @@ function drawHost(){
     const off=A.filter(x=>x.online===false).length;
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
     <div class="cols"><div>
-    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>`:''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2><p class="sub">${T('Abierta por {n}.',{n:nm(VOTE.opener)})} ${VOTE.status==='second'?T('Esperando quién la secunde.'):`${T('Votos: {a} de {b}.',{a:nv,b:A.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}`}</p>${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
+    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
+    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:A.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
     ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}<button class="btn" id="zz" ${VOTE||S.hunt?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button>
     </div><div>
@@ -1001,10 +1020,124 @@ function drawHost(){
     return;
   }
   if(p==='end'){
-    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button></div><div>${chronView()}</div></div>`;
-    on('rm',e=>{e.currentTarget.disabled=true;rematch()});
+    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button>${dlBtn()}</div><div>${chronView()}</div></div>`;
+    on('rm',e=>{e.currentTarget.disabled=true;rematch()});on('dl',downloadChron);
     on('nw',()=>{if(confirm(T('¿Cerrar la sala para todos los jugadores?')))leave()});
   }
+}
+
+/* ---------- Resumen descargable ----------
+   Al final de la partida, cualquiera (mesa, jugador o proyector) puede bajar un resumen: una página HTML que se abre
+   en cualquier navegador y se puede imprimir o guardar como PDF. Va en el idioma de este dispositivo, con la traducción
+   al otro idioma debajo de cada línea (pensado para repasar en clase). No usa internet ni archivos externos. */
+function chronDoc(){
+  const L1=LANG,L2=otherLang(),two=(f)=>[f(),inLang(L2,f)];
+  /* Un texto con su traducción debajo (si es igual en los dos idiomas, una sola vez). */
+  const bi=(f,tag='span')=>{const [a,b]=two(f);return `<${tag} class="o">${esc(a)}</${tag}>${b&&b!==a?`<${tag} class="t" lang="${L2}">${esc(b)}</${tag}>`:''}`};
+  const date=new Date(),fdate=d=>d.toLocaleDateString(LANG==='en'?'en-US':'es-PY',{day:'numeric',month:'long',year:'numeric'});
+  const ps=ls(),w=S.winner;
+  const TEAMC={aldea:'al',lobos:'lo',solo:'so',neutral:'so'};
+  const rows=ps.map(x=>{
+    const r=REV[x.id]||x.role,rr=R[r];
+    const st=x.alive?bi(()=>T('Sobrevivió')):bi(()=>T(G('eliminado','eliminada',x.g||'')));
+    return `<tr class="${x.alive?'':'dead'}"><td class="nm">${esc(x.name)}<span class="st2">${st}</span></td><td>${rr?bi(()=>rn(r,x.g)):'—'}</td><td>${rr?`<span class="team ${TEAMC[rr.team]||'so'}">${bi(()=>teamName(rr.team))}</span>`:''}</td><td class="st">${st}</td></tr>`;
+  }).join('');
+  /* Crónica agrupada por noche y día, como en la pantalla. */
+  const g=[];arr(CHRON).forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
+  const ico=h=>({deal:'🃏',night:'🌙',day:'☀️',end:'🏆'})[h&&h.p]||'•';
+  const chron=g.map(x=>`<section class="blk ${x.h&&x.h.p||''}"><h3><span class="ic" aria-hidden="true">${ico(x.h)}</span>${bi(()=>M(x.h))}</h3><ol>${x.t.map(t=>`<li>${bi(()=>M(t))}</li>`).join('')}</ol></section>`).join('');
+  const title=T('Resumen de la partida');
+  return `<!doctype html><html lang="${L1}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · ${esc(T('Sala {c}',{c:code}))}</title>
+<style>
+:root{--bg:#f6f1e7;--paper:#fffdf8;--ink:#2a2420;--mut:#7a6e63;--line:#e4dccd;--ac:#9a6b1f;--al:#2f7a55;--lo:#a8342c;--so:#6b4fa0}
+@media (prefers-color-scheme:dark){:root{--bg:#14161d;--paper:#1c1f28;--ink:#ece6da;--mut:#a29a8c;--line:#2e3240;--ac:#e0b45c;--al:#6cc79a;--lo:#ef7a6f;--so:#b49cf0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 16px 48px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin:0 0 18px}
+header{text-align:center;padding:28px 24px}
+.eyebrow{margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ac);font-weight:700}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;line-height:1.2}
+h1{margin:6px 0 2px;font-size:34px}
+h2{margin:0 0 14px;font-size:22px}
+h3{margin:0 0 8px;font-size:18px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.meta{margin:10px 0 0;color:var(--mut);font-size:14px}
+.o{display:block}.t{display:block;color:var(--mut);font-style:italic;font-size:.88em;margin-top:1px}
+h1 .t,h2 .t,h3 .t{font-family:system-ui,sans-serif;font-size:14px;font-weight:500}
+h3 .o,h3 .t{display:inline}
+.win{display:flex;gap:16px;align-items:center;border-color:var(--ac);border-width:2px}
+.win .tro{font-size:40px;line-height:1}
+.win h2{margin:0;font-size:24px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:0 8px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.nm{font-weight:700}
+tr.dead .nm{color:var(--mut);text-decoration:line-through;text-decoration-thickness:1px}
+.team{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid currentColor}
+.team .o,.team .t{display:inline}.team .t{font-size:12px;margin-left:5px;opacity:.8}.team .t::before{content:"· "}
+.team.al{color:var(--al)}.team.lo{color:var(--lo)}.team.so{color:var(--so)}
+.st,.st2{font-size:14px}.st2{display:none;font-weight:400;margin-top:4px}
+.st .o::first-letter,.st2 .o::first-letter{text-transform:uppercase}
+.blk{padding:14px 0;border-top:1px solid var(--line)}
+.blk:first-of-type{border-top:0;padding-top:0}
+.blk ol{margin:0;padding-left:22px}
+.blk li{margin:6px 0}
+.blk.end h3{color:var(--ac)}
+footer{text-align:center;color:var(--mut);font-size:13px}
+footer a{color:inherit}
+@media (max-width:560px){.card{padding:18px 16px}h1{font-size:28px}th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){display:none}.st2{display:block}}
+@media print{body{background:#fff;color:#000}main{padding:0}.card{border-color:#ccc;break-inside:avoid}.blk{break-inside:avoid}}
+</style></head><body><main>
+<header class="card"><p class="eyebrow">Auto-Werewolf</p><h1>${bi(()=>T('Resumen de la partida'))}</h1>
+<p class="meta">${esc(T('Sala {c}',{c:code}))} · ${esc(fdate(date))} · ${esc(T('{n} jugadores',{n:ps.length}))}</p></header>
+<section class="card win"><span class="tro" aria-hidden="true">🏆</span><div><p class="eyebrow">${esc(T('Final de la partida'))}</p><h2>${bi(()=>winText(w))}</h2></div></section>
+<section class="card"><h2>${bi(()=>T('Jugadores y roles'))}</h2><table><thead><tr><th>${esc(T('Jugadores'))}</th><th>${esc(T('Rol'))}</th><th>${esc(T('Bando'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></section>
+${chron?`<section class="card"><h2>${bi(()=>T('Crónica de la partida'))}</h2>${chron}</section>`:''}
+<footer><p>${esc(T('Hecho con Auto-Werewolf'))} · <a href="${esc(location.origin+location.pathname)}">${esc(location.host+location.pathname)}</a></p></footer>
+</main></body></html>`;
+}
+function downloadChron(){
+  const d=new Date(),ymd=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const blob=new Blob([chronDoc()],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=`auto-werewolf-${code}-${ymd}.html`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+const dlBtn=()=>`<button class="btn alt" id="dl">${ic('download')}${T('Descargar resumen')}</button>`;
+
+/* ---------- Vista para el proyector ----------
+   Lo mismo que la pantalla de la mesa, sin botones ni configuración y sin nada secreto: sirve para que toda el aula siga la partida. */
+function drawView(){
+  const p=S.phase,A=alive();
+  if(p==='lobby'){
+    const L=ls();
+    $.innerHTML=`<div class="cols lt"><div><div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Entren con el QR o con este código.')}</p></div></div>
+      <div><div class="card"><div class="ch"><h2>${T('Jugadores')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')||`<span class="sub">${T('Todavía no entró nadie. Compartí el código.')}</span>`}</div></div>
+      <div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div></div></div>`;
+    showQR();return;
+  }
+  if(p==='roles'){
+    const r=ls().filter(x=>x.ready).length,n=ls().length;
+    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div></div>${deckMini()}`;return;
+  }
+  if(p==='night'){$.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}`;return}
+  if(p==='day'){
+    const nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
+    $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
+    <div class="cols"><div>
+    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
+    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:A.length})}</p><div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}`:''}</div>`:''}
+    ${voteBars()}${S.hunt?turnBar():''}
+    </div><div>
+    <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>
+    ${fallen()}
+    ${S.sus?`<div class="card"><h2>${T('Sospechas de la noche')}</h2><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
+    ${deckMini()}
+    </div></div>`;
+    tickTimer();return;
+  }
+  if(p==='end'){$.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}${dlBtn()}</div><div>${chronView()}</div></div>`;on('dl',downloadChron);return}
 }
 
 /* ---------- Pantalla del jugador ---------- */
@@ -1033,7 +1166,7 @@ function drawPlayer(){
     return card?`<div class="flip open${anim?' go':''}">${both}</div>`:anim&&cardAt?`<div class="flip back">${both}</div>`:backFace(true);
   };
   if(ph==='lobby'){const L=ls();show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div><div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div><div class="card"><h2>${T('Cómo te nombra el narrador')}</h2>${genSw(false)}</div>`);on('rn',renameSheet);return}
-  if(ph==='end'){show(`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}${rolesTable()}${chronView()}`);return}
+  if(ph==='end'){show(`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}${rolesTable()}${chronView()}${dlBtn()}`);on('dl',downloadChron);return}
   if(ph==='roles'){
     show(`${phase('cards',T('Tu carta'),`<p class="sub">${T('Mirala sin que nadie vea tu pantalla.')}</p>`)}${cardView()}${p.ready?`<p class="sub c" style="margin-top:16px">${T('Listo. Esperando a los demás…')}</p>`:`<button class="btn" id="ok">${T('Ya vi mi rol')}</button>`}${deckBtn}`);
     on('ok',()=>{card=false;set(ref(db,`rooms/${code}/players/${me}/ready`),true)});return;
@@ -1099,7 +1232,7 @@ function drawPlayer(){
     if(!VOTE&&!picking&&!S.hunt)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button>`;
     if(!VOTE&&picking)h+=`<div class="card"><h2>${T('¿Contra quién abrís la votación?')}</h2><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">${T('Cancelar')}</button></div>`;
     if(VOTE){
-      h+=`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2><p class="sub">${T('Abierta por {n}.',{n:nm(VOTE.opener)})}</p>`;
+      h+=`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;
       if(VOTE.status==='second'){
         if(VOTE.opener===me)h+=`<p class="sub">${T('Esperando que alguien la secunde.')}</p><button class="btn alt" id="cv">${T('Cancelar votación')}</button>`;
         else if(VOTE.target!==me)h+=`<button class="btn" id="sc">${T('Secundar votación')}</button>`;
@@ -1144,16 +1277,16 @@ function draw(){
   const k=S.phase+'|'+(S.n||0)+'|'+(S.key||'');
   if(k!==lastK){lastK=k;sel=[];picking=false;dayPick=false}
   document.body.dataset.ph=S.phase==='day'?'day':'night';clean();
-  document.body.classList.toggle('host',isHost);
+  document.body.classList.toggle('host',isHost||VIEW);document.body.classList.toggle('view',VIEW);
   if(isHost){
     AMB.setMode(S.phase==='day'?'day':S.phase==='end'?'end':'night');
     const sb=document.getElementById('snd');sb.hidden=false;sb.innerHTML=ic(AMB.isOn()?'vol':'mute');sb.title=sb.ariaLabel=T('Sonido ambiente');
     sb.onclick=()=>{AMB.toggle();sb.innerHTML=ic(AMB.isOn()?'vol':'mute')};
     /* Repetir: vuelve a decir la última frase del narrador. Si está hablando, no lo interrumpe. */
     const rp=document.getElementById('rpt');rp.hidden=S.phase==='lobby';rp.innerHTML=ic('repeat');rp.title=rp.ariaLabel=T('Repetir lo último que dijo el narrador');
-    rp.onclick=()=>{if(!talking&&lastSay)say(lastSay)};
+    rp.onclick=()=>{if(!talking&&lastSay)say(lastSay)};rptSync();
   }
-  isHost?drawHost():drawPlayer();
+  VIEW?drawView():isHost?drawHost():drawPlayer();
 }
 
 /* ---------- Modo simulación: bots ----------
@@ -1613,6 +1746,7 @@ function switchLang(l){
   $.innerHTML='';draw();
 }
 async function leave(msg,closed){
+  if(VIEW){try{if(msg)sessionStorage.setItem('aw-msg',msg)}catch(e){}location.href=location.pathname;return}
   const c=code,m=me,h=isHost,ph=S&&S.phase;
   if(!closed&&c){
     let op;
@@ -1637,6 +1771,12 @@ async function boot(){
     console.error(e);
     $.innerHTML=`<div class="hero"><h1>Auto-Werewolf</h1><p class="err">${T('No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.')}</p></div><button class="btn" id="rt">${T('Reintentar')}</button>`;
     on('rt',()=>location.reload());return;
+  }
+  if(VER){
+    const s=await get(ref(db,`rooms/${VER}/s`)).catch(()=>null);
+    if(s&&s.exists()){code=VER;VIEW=true;listen();return}
+    try{const u=new URL(location.href);u.searchParams.delete('ver');history.replaceState(null,'',u)}catch(e){}
+    return home(T('No existe esa sala.'));
   }
   const s0=ld();
   if(s0){

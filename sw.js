@@ -1,15 +1,18 @@
 /* Service worker de Auto-Werewolf: permite instalar la app y abrirla rápido.
    - Archivos de la app (index, engine, i18n, íconos): primero la red, con un límite de 3 segundos; si no responde, la copia guardada.
      Así cada cambio que subas llega enseguida, pero con mala señal la app igual abre.
-   - Librerías de Firebase y fuentes (tienen la versión en la dirección y no cambian): primero la copia guardada.
+   - Librerías de Firebase, la del QR y fuentes (tienen la versión en la dirección y no cambian): primero la copia guardada.
    - Todo lo demás (la base de datos en tiempo real, App Check, reCAPTCHA) no se toca.
    Al cambiar la lista de archivos o la estrategia, subí el número de VERSION para que se renueve la caché. */
-const VERSION='auto-werewolf-v2';
+const VERSION='auto-werewolf-v3';
 const SHELL=['./','./index.html','./engine.js','./i18n.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
-const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
+const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator\/)/;
+/* Librería del QR de la mesa: se guarda al instalar, así el QR aparece aunque la mesa pierda la conexión.
+   Si no se puede descargar en ese momento, la instalación sigue igual y se guarda la primera vez que se use. */
+const QR='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).then(()=>c.add(QR).catch(()=>{}))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));

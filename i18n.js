@@ -76,9 +76,11 @@ export function RT(k){
    Los llamados del narrador y la lista de roles usan el nombre de siempre. */
 const FEM_N={nino:'Niña traviesa',lobo:'Loba',doctor:'Doctora',cazador:'Cazadora',humano:'Humana maldita',alcalde:'Alcaldesa',
   tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana'};
-export const rn=(k,g)=>(LANG==='es'&&g==='f'&&FEM_N[k])||RT(k)?.n||k;
+/* Y al revés: un rol que solo tiene nombre femenino, con g='m', va en masculino ("Beto era Brujo"). */
+const MASC_N={bruja:'Brujo'};
+export const rn=(k,g)=>(LANG==='es'&&(g==='f'&&FEM_N[k]||g==='m'&&MASC_N[k]))||RT(k)?.n||k;
 /* Nombre con artículo, para frases: "a Werewolf", "the Seer". En español va sin artículo ("Ahora sos Lobo"). */
-const ra=k=>LANG==='en'?`${ROLES_EN[k]?.art||'the'} ${rn(k)}`:rn(k);
+const ra=k=>{if(LANG!=='en')return rn(k);const a=ROLES_EN[k]?.art??'the';return a?`${a} ${rn(k)}`:rn(k)};
 export const teamName=k=>(LANG==='en'?{aldea:'Village',lobos:'Werewolves',solo:'Loner',neutral:'Neutral'}:{aldea:'Aldea',lobos:'Lobos',solo:'Solitario',neutral:'Neutral'})[k]||k;
 const linkT=l=>LANG==='en'?{...LINKS[l],...(LINKS_EN[l]||{})}:LINKS[l];
 export const linkName=l=>linkT(l)?.n||l;
@@ -206,7 +208,10 @@ const MSG={
     convnote:p=>`Te atacaron y te convertiste en ${rn(p.r,p.g)}.`,
     convpack:()=>'Actuás con tu nueva manada desde la próxima noche.',
     mates:p=>`Tus compañeros: ${andJoin(p.t)||'ninguno'}.`,
-    h:p=>({deal:'Reparto',night:`Noche ${p.n}`,day:`Día ${p.n}`,end:'Final'})[p.p]||''
+    h:p=>({deal:'Reparto',night:`Noche ${p.n}`,day:`Día ${p.n}`,end:'Final'})[p.p]||'',
+    vcall:p=>`${p.o} abre una votación contra ${p.t}. ¿Alguien la secunda?`,
+    vopen:p=>`Votación abierta contra ${p.t}. Todos voten.`,
+    dtime:()=>'Se terminó el tiempo de debate. Es momento de votar o de ir a dormir.'
   },
   en:{
     line,
@@ -263,7 +268,10 @@ const MSG={
     convnote:p=>`You were attacked and became ${ra(p.r)}.`,
     convpack:()=>'You act with your new pack from next night on.',
     mates:p=>`Your packmates: ${andJoin(p.t)||'none'}.`,
-    h:p=>({deal:'Deal',night:`Night ${p.n}`,day:`Day ${p.n}`,end:'End'})[p.p]||''
+    h:p=>({deal:'Deal',night:`Night ${p.n}`,day:`Day ${p.n}`,end:'End'})[p.p]||'',
+    vcall:p=>`${p.o} calls for a vote against ${p.t}. Does anyone second it?`,
+    vopen:p=>`The vote against ${p.t} is open. Everyone, vote now.`,
+    dtime:()=>'Debate time is over. It is time to vote or go to sleep.'
   }
 };
 /* Muestra un mensaje de la mesa en el idioma de este celular. */
@@ -281,6 +289,12 @@ export function Min(x,l){
   try{return M(x)}finally{LANG=o}
 }
 export const otherLang=()=>LANG==='en'?'es':'en';
+/* Ejecuta f con otro idioma activo y lo restaura (para armar textos en los dos idiomas, como el resumen descargable). */
+export function inLang(l,f){
+  if(l!=='es'&&l!=='en'||l===LANG)return f();
+  const o=LANG;LANG=l;
+  try{return f()}finally{LANG=o}
+}
 
 /* ---------- Inglés: victorias y vínculos ---------- */
 const WIN_EN={amantes:'The lovers win.',lobos:'The werewolves win.',aldea:'The village wins.'};
@@ -293,7 +307,7 @@ const LINKS_EN={
 /* ---------- Inglés: fichas de rol ----------
    Mismos campos de texto que en engine.js. art es el artículo que va antes del nombre en una frase ("a Werewolf", "the Seer"). */
 const ROLES_EN={
-  cupido:{n:'Cupid',abbr:'Cp',
+  cupido:{n:'Cupid',abbr:'Cp',art:'',
     desc:'On the first night you link two players as lovers. If one dies, the other dies too.',
     how:"On the first night you choose two players (you can include yourself). They fall in love, but nobody wakes up: when your turn ends, the narrator tells everyone to check their card during the day. At dawn, each lover's card shows who they are in love with and what role that person has.",
     cases:['If one lover dies, for any reason, the other dies of a broken heart at the same moment.','If you pair a villager with a werewolf, each one keeps playing for their own team, but they also have a win of their own: if they are the last two players alive, the lovers win and everyone else loses.','Lovers on the same team can also win with their team in the normal way.','You win with the village, even if the lovers are on another team (unless you chose yourself).','You only act on the first night; after that you are a regular villager.'],
@@ -444,6 +458,12 @@ const EN={
   'Fuiste eliminada':'You were eliminated','Estás eliminada':'You are eliminated','eliminada':'eliminated','{n} fue eliminada':'{n} was voted out',
   'Cupido te flechó: estás enamorada de <b>{n}</b>.':"Cupid's arrow hit you: you are in love with <b>{n}</b>.",
   'Protegido por reCAPTCHA de Google:':'Protected by Google reCAPTCHA:','Privacidad':'Privacy','Condiciones':'Terms',
+  'Vista para el proyector':'Projector view','Abrir la vista para el proyector':'Open the projector view',
+  'Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.':'It only shows the game, with no controls or secret roles. Open it on the computer connected to the projector.',
+  'Entren con el QR o con este código.':'Join with the QR code or with this code.',
+  'Descargar resumen':'Download summary','Resumen de la partida':'Game summary','Jugadores y roles':'Players and roles',
+  'Rol':'Role','Bando':'Team','Final de la partida':'End of the game','Sobrevivió':'Survived',
+  '{n} jugadores':'{n} players','Hecho con Auto-Werewolf':'Made with Auto-Werewolf',
   /* Cambiar nombre */
   'Cambiar mi nombre':'Change my name','Así te van a ver la mesa y los demás jugadores.':'This is how the host and the other players will see you.',
   'Nuevo nombre':'New name','Escribí un nombre.':'Type a name.',
@@ -492,9 +512,6 @@ const EN={
   'Saltar disparo':'Skip shot','Ir a dormir':'Go to sleep','Siguen en pie':'Still standing','Sospechas de la noche':'Night suspicions',
   'Lo que marcó el pueblo con los ojos cerrados: {s}':'What the village marked with their eyes closed: {s}',
   'Revancha':'Rematch','(mismos jugadores)':'(same players)','¡Tiempo!':'Time!',
-  'Se terminó el tiempo de debate. Es momento de votar o de ir a dormir.':'Debate time is over. It is time to vote or go to sleep.',
-  '{o} abre una votación contra {t}. ¿Alguien la secunda?':'{o} calls for a vote against {t}. Does anyone second it?',
-  'Votación abierta contra {t}. Todos voten.':'The vote against {t} is open. Everyone, vote now.',
   'Esta noche cayeron':'Tonight we lost','Esta noche cayó':'Tonight we lost',
   'Mostrar debajo la traducción al {l}':'Show the {l} translation underneath','inglés':'English','español':'Spanish',
   'Velocidad de la voz':'Voice speed','Más lenta ayuda a quienes están aprendiendo el idioma.':'Slower helps people who are learning the language.',
