@@ -41,13 +41,42 @@ function build(r,o){
   if(r.onLynch)x.onLynch={...r.onLynch,...(o.onLynch||{})};
   return x;
 }
+/* ---------- Trato del jugador (jugador / jugadora) ----------
+   Cada jugador elige al entrar si el narrador lo trata en masculino o femenino: 'm', 'f' o nada.
+   Los mensajes de la mesa llevan g (el trato de la persona nombrada) y cada idioma lo usa a su manera:
+   en español cambia la terminación (eliminado / eliminada); en inglés, el pronombre (he / she; sin elegir, they).
+   GEN es el trato de quien usa este celular: cambia sus propias pantallas y las fichas de rol ("Jugás sola"). */
+let GEN='';
+export const setGender=g=>{GEN=g==='f'||g==='m'?g:''};
+/* Terminación en español: o / a. */
+export const oa=g=>g==='f'?'a':'o';
+/* Elige entre la forma masculina y la femenina según el trato (por defecto, el de este celular). */
+export const G=(m,f,g=GEN)=>g==='f'?f:m;
+/* Pronombres en inglés: sin trato elegido, they (con el verbo en plural). */
+const PRO={m:{s:'he',o:'him',p:'his',was:'was',is:'is',has:'has',es:'s'},f:{s:'she',o:'her',p:'her',was:'was',is:'is',has:'has',es:'s'},x:{s:'they',o:'them',p:'their',was:'were',is:'are',has:'have',es:''}};
+const pr=g=>PRO[g==='f'||g==='m'?g:'x'];
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+/* Fichas en español que le hablan al jugador con palabras de género: se cambian solo si eligió "jugadora". */
+const FEM_ES={
+  tonto:[['quedás revelado','quedás revelada'],['Quedás revelado','Quedás revelada']],
+  asesino:[['Jugás solo','Jugás sola'],['quedás último','quedás última'],['(o solo)','(o sola)']],
+  curtidor:[['Estás harto','Estás harta']]
+};
+const fem=(r,pairs)=>{const f=s=>typeof s==='string'?pairs.reduce((x,[a,b])=>x.split(a).join(b),s):s;return {...r,desc:f(r.desc),how:f(r.how),cases:r.cases&&r.cases.map(f)}};
 /* Ficha de un rol con los textos en el idioma actual (la lógica es siempre la de engine.js). */
 export function RT(k){
-  const r=R[k];if(!r||LANG!=='en'||!ROLES_EN[k])return r;
+  const r=R[k];if(!r)return r;
+  if(LANG!=='en'||!ROLES_EN[k]){
+    if(LANG==='es'&&GEN==='f'&&FEM_ES[k])return merged['f:'+k]||(merged['f:'+k]=fem(r,FEM_ES[k]));
+    return r;
+  }
   return merged[k]||(merged[k]=build(r,ROLES_EN[k]));
 }
-/* Nombre de un rol. */
-export const rn=k=>RT(k)?.n||k;
+/* Nombre de un rol. Con g='f' y en español, la forma femenina cuando el rol nombra a una persona ("Ana era Cazadora").
+   Los llamados del narrador y la lista de roles usan el nombre de siempre. */
+const FEM_N={nino:'Niña traviesa',lobo:'Loba',doctor:'Doctora',cazador:'Cazadora',humano:'Humana maldita',alcalde:'Alcaldesa',
+  tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana'};
+export const rn=(k,g)=>(LANG==='es'&&g==='f'&&FEM_N[k])||RT(k)?.n||k;
 /* Nombre con artículo, para frases: "a Werewolf", "the Seer". En español va sin artículo ("Ahora sos Lobo"). */
 const ra=k=>LANG==='en'?`${ROLES_EN[k]?.art||'the'} ${rn(k)}`:rn(k);
 export const teamName=k=>(LANG==='en'?{aldea:'Village',lobos:'Werewolves',solo:'Loner',neutral:'Neutral'}:{aldea:'Aldea',lobos:'Lobos',solo:'Solitario',neutral:'Neutral'})[k]||k;
@@ -130,51 +159,51 @@ const MSG={
     dawn0:()=>'Amanece.',
     dawn1:()=>'Amanece. Revisen quién sigue vivo.',
     /* n: nombre de quien dispara.  s: segundos para elegir (0 = sin límite). */
-    hunt:p=>p.n?`${p.n} era ${rn(p.r)}. ${p.s?`Tiene ${p.s} segundos para elegir a quién llevarse consigo.`:'Ahora elige a quién llevarse consigo.'}`:`${rn(p.r)}: elige a quién llevarse.`,
-    kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n):`${p.n} murió durante la noche.`},
-    ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n):`${p.n} murió.`},
+    hunt:p=>p.n?`${p.n} era ${rn(p.r,p.g)}. ${p.s?`Tiene ${p.s} segundos para elegir a quién llevarse consigo.`:'Ahora elige a quién llevarse consigo.'}`:`${rn(p.r)}: elige a quién llevarse.`,
+    kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n,p.g):`${p.n} murió durante la noche.`},
+    ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n,p.g):`${p.n} murió.`},
     shot:p=>`${p.n} murió por el disparo de ${p.s}.`,
-    lynched:p=>`${p.n} fue eliminado por votación.`,
+    lynched:p=>`${p.n} fue eliminad${oa(p.g)} por votación.`,
     dayfx:p=>p.e==='holy'?(p.s?`${p.n} murió por el agua bendita.`:`${p.n} murió: el agua bendita cayó sobre un inocente.`):`${p.n} murió.`,
-    was:p=>`Era ${rn(p.r)}.`,
-    wasp:p=>`(era ${rn(p.r)})`,
+    was:p=>`Era ${rn(p.r,p.g)}.`,
+    wasp:p=>`(era ${rn(p.r,p.g)})`,
     nodeath:()=>'Esta noche no murió nadie.',
     nothing:()=>'No pasó nada.',
     saved:p=>`${p.n} se salva.`,
-    spare:p=>{const f=RT(p.r)?.onLynch?.text;return f?f(p.n):`${p.n} sobrevive a la votación.`},
+    spare:p=>{const f=RT(p.r)?.onLynch?.text;return f?f(p.n,p.g):`${p.n} sobrevive a la votación.`},
     tally:p=>`A favor: ${p.y||0}. En contra: ${p.no||0}.${p.m?` Sin votar: ${p.m}.`:''}`,
-    insp:p=>`${p.n} es ${rn(p.r)}.`,
+    insp:p=>`${p.n} es ${rn(p.r,p.g)}.`,
     inspT:p=>`${p.n} ${{aldea:'es de la aldea',lobos:'es de los lobos',solo:'juega por su cuenta',neutral:'juega por su cuenta'}[p.t]||'es un misterio'}.`,
     cmp:p=>p.same?`${p.a} y ${p.b} son del mismo bando.`:`${p.a} y ${p.b} son de bandos distintos.`,
     blind:()=>'Esta noche no pudiste ver nada.',
     chron:p=>chronOf(p.r,p,false),
     dchron:p=>chronOf(p.r,p,true),
     result:()=>'Resultado:',
-    nowis:p=>`Ahora es ${rn(p.r)}.`,
-    deal:p=>`${p.n}: ${rn(p.r)}`,
+    nowis:p=>`Ahora es ${rn(p.r,p.g)}.`,
+    deal:p=>`${p.n}: ${rn(p.r,p.g)}`,
     noact:p=>`${rn(p.r)}: no actuó a tiempo.`,
     blocked:p=>`${rn(p.r)}: lo bloquearon esta noche.`,
     idle:p=>`${rn(p.r)}: no hizo nada esta noche.`,
     wheal:p=>`La Bruja usó la poción de vida en ${andJoin(p.t)}.`,
     wkill:p=>`La Bruja usó la poción de muerte en ${andJoin(p.t)}.`,
     swapped:p=>`${p.a} y ${p.b} intercambiaron roles.`,
-    converted:p=>`${p.n} fue atacado y se convirtió en ${rn(p.r)}.`,
+    converted:p=>`${p.n} fue atacad${oa(p.g)} y se convirtió en ${rn(p.r,p.g)}.`,
     guarded:p=>`${p.g} recibió el ataque dirigido a ${p.n}.`,
     protected:p=>`${p.n} sobrevivió al ataque gracias a la protección.`,
-    immune:p=>`${p.n} fue atacado, pero el ataque no le hizo nada.`,
+    immune:p=>`${p.n} fue atacad${oa(p.g)}, pero el ataque no le hizo nada.`,
     resisted:p=>`${p.n} resistió el ataque.`,
     resnote:()=>'Esta noche te atacaron, pero resististe.',
     shotlog:p=>`${p.n} disparó a ${p.t}.`,
     noshot:p=>`${p.n} no llegó a disparar.`,
     votelog:p=>`Votación contra ${p.t}: a favor ${p.y||0}, en contra ${p.no||0}${p.m?`, sin votar ${p.m}`:''}.${p.out?'':' Se salvó.'}`,
     win:p=>winText(p.w),
-    lconv:p=>`${p.n} se convirtió en ${rn(p.r)} al morir su ${linkName(p.l)}.`,
-    lconvnote:p=>linkT(p.l)?.convertText||`Murió tu ${linkName(p.l)}. Ahora sos ${rn(p.r)}.`,
+    lconv:p=>`${p.n} se convirtió en ${rn(p.r,p.g)} al morir su ${linkName(p.l)}.`,
+    lconvnote:p=>linkT(p.l)?.convertText||`Murió tu ${linkName(p.l)}. Ahora sos ${rn(p.r,p.g)}.`,
     packnext:()=>'Desde la próxima noche actuás con tu nueva manada.',
-    chose:p=>`Elegiste: ${optLabel(p.by,p.o)}. Ahora sos ${rn(p.r)}.`,
-    copied:p=>`Copiaste a ${p.n}: ahora sos ${rn(p.r)}.`,
-    swapnote:p=>`Tu rol cambió. Ahora sos ${rn(p.r)}.`,
-    convnote:p=>`Te atacaron y te convertiste en ${rn(p.r)}.`,
+    chose:p=>`Elegiste: ${optLabel(p.by,p.o)}. Ahora sos ${rn(p.r,p.g)}.`,
+    copied:p=>`Copiaste a ${p.n}: ahora sos ${rn(p.r,p.g)}.`,
+    swapnote:p=>`Tu rol cambió. Ahora sos ${rn(p.r,p.g)}.`,
+    convnote:p=>`Te atacaron y te convertiste en ${rn(p.r,p.g)}.`,
     convpack:()=>'Actuás con tu nueva manada desde la próxima noche.',
     mates:p=>`Tus compañeros: ${andJoin(p.t)||'ninguno'}.`,
     h:p=>({deal:'Reparto',night:`Noche ${p.n}`,day:`Día ${p.n}`,end:'Final'})[p.p]||''
@@ -187,27 +216,27 @@ const MSG={
     resume:()=>'We pick up the night where we left off. Everyone, eyes closed.',
     dawn0:()=>'Dawn breaks.',
     dawn1:()=>'Dawn breaks. Check who is still alive.',
-    hunt:p=>p.n?`${p.n} was ${ra(p.r)}. ${p.s?`They have ${p.s} seconds to choose who to take with them.`:'Now they choose who to take with them.'}`:`${rn(p.r)}: choose who to take with you.`,
-    kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n):`${p.n} died during the night.`},
-    ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n):`${p.n} died.`},
+    hunt:p=>{const x=pr(p.g);return p.n?`${p.n} was ${ra(p.r)}. ${p.s?`${cap(x.s)} ${x.has} ${p.s} seconds to choose who to take with ${x.o}.`:`Now ${x.s} choose${x.es} who to take with ${x.o}.`}`:`${rn(p.r)}: choose who to take with you.`},
+    kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n,p.g):`${p.n} died during the night.`},
+    ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n,p.g):`${p.n} died.`},
     shot:p=>`${p.n} was shot by ${p.s}.`,
     lynched:p=>`${p.n} was voted out.`,
     dayfx:p=>p.e==='holy'?(p.s?`${p.n} was killed by the holy water.`:`${p.n} died: the holy water fell on an innocent person.`):`${p.n} died.`,
-    was:p=>`They were ${ra(p.r)}.`,
+    was:p=>{const x=pr(p.g);return `${cap(x.s)} ${x.was} ${ra(p.r)}.`},
     wasp:p=>`(was ${ra(p.r)})`,
     nodeath:()=>'Nobody died tonight.',
     nothing:()=>'Nothing happened.',
     saved:p=>`${p.n} is spared.`,
-    spare:p=>{const f=RT(p.r)?.onLynch?.text;return f?f(p.n):`${p.n} survives the vote.`},
+    spare:p=>{const f=RT(p.r)?.onLynch?.text;return f?f(p.n,p.g):`${p.n} survives the vote.`},
     tally:p=>`For: ${p.y||0}. Against: ${p.no||0}.${p.m?` Did not vote: ${p.m}.`:''}`,
     insp:p=>`${p.n} is ${ra(p.r)}.`,
-    inspT:p=>`${p.n} ${{aldea:'is on the village team',lobos:"is on the werewolves' team",solo:'plays on their own',neutral:'plays on their own'}[p.t]||'is a mystery'}.`,
+    inspT:p=>`${p.n} ${{aldea:'is on the village team',lobos:"is on the werewolves' team",solo:`plays on ${pr(p.g).p} own`,neutral:`plays on ${pr(p.g).p} own`}[p.t]||'is a mystery'}.`,
     cmp:p=>p.same?`${p.a} and ${p.b} are on the same team.`:`${p.a} and ${p.b} are on different teams.`,
     blind:()=>'You could not see anything tonight.',
     chron:p=>chronOf(p.r,p,false),
     dchron:p=>chronOf(p.r,p,true),
     result:()=>'Result:',
-    nowis:p=>`They are now ${ra(p.r)}.`,
+    nowis:p=>{const x=pr(p.g);return `${cap(x.s)} ${x.is} now ${ra(p.r)}.`},
     deal:p=>`${p.n}: ${rn(p.r)}`,
     noact:p=>`${rn(p.r)}: did not act in time.`,
     blocked:p=>`${rn(p.r)}: was blocked tonight.`,
@@ -223,9 +252,9 @@ const MSG={
     resnote:()=>'You were attacked tonight, but you resisted.',
     shotlog:p=>`${p.n} shot ${p.t}.`,
     noshot:p=>`${p.n} did not shoot in time.`,
-    votelog:p=>`Vote against ${p.t}: ${p.y||0} for, ${p.no||0} against${p.m?`, ${p.m} did not vote`:''}.${p.out?'':' They were spared.'}`,
+    votelog:p=>`Vote against ${p.t}: ${p.y||0} for, ${p.no||0} against${p.m?`, ${p.m} did not vote`:''}.${p.out?'':` ${cap(pr(p.g).s)} ${pr(p.g).was} spared.`}`,
     win:p=>winText(p.w),
-    lconv:p=>`${p.n} became ${ra(p.r)} when their ${linkName(p.l)} died.`,
+    lconv:p=>`${p.n} became ${ra(p.r)} when ${pr(p.g).p} ${linkName(p.l)} died.`,
     lconvnote:p=>linkT(p.l)?.convertText||`Your ${linkName(p.l)} died. You are now ${ra(p.r)}.`,
     packnext:()=>'From next night on, you act with your new pack.',
     chose:p=>`You chose: ${optLabel(p.by,p.o)}. You are now ${ra(p.r)}.`,
@@ -311,7 +340,7 @@ const ROLES_EN={
     desc:'The first time you are voted out you survive: your role is revealed and you lose your vote.',
     how:'The first time the village votes you out, you do not die.',
     cases:['Your role is revealed: everyone sees it next to your name.','You lose your vote for the rest of the game, but you can still call and second votes.','If you are voted out again, you die.','At night you die like anyone else.'],
-    onLynch:{text:n=>`At the last moment the village takes pity on ${n}: they survive, but they can no longer vote.`}},
+    onLynch:{text:(n,g)=>{const x=pr(g);return `At the last moment the village takes pity on ${n}: ${x.s} survive${x.es}, but ${x.s} can no longer vote.`}}},
   anciano:{n:'Elder',abbr:'El',
     desc:'You survive the first werewolf attack. The second one kills you.',
     how:'You survive the first night attack; the second one kills you.',
@@ -362,7 +391,7 @@ const ROLES_EN={
     desc:'You are tired of village life: you win only if you are voted out. If that happens, the game ends and everyone else loses.',
     how:'You play your own game: you win only if the village votes you out.',
     cases:['If that happens, the game ends at that moment and everyone else loses.',"If you die another way (at night, by the Hunter's shot, of a broken heart), you do not win.",'While you are alive, you do not stop the village or the werewolves from winning.','Investigations show you as “plays on their own”.'],
-    win:{text:'The tanner wins: they managed to get voted out.'}},
+    win:{text:'The tanner wins: getting voted out was the plan all along.'}},
   perro:{n:'Wolf Dog',abbr:'WD',
     desc:'On the first night you choose your side: you stay a villager or you join the werewolves as one more Werewolf.',
     how:'On the first night, before anyone else, you choose which side to play on.',
@@ -404,6 +433,17 @@ const EN={
   'Ese nombre ya está en la sala. Elegí otro.':'That name is already in the room. Choose another one.',
   'No se pudo entrar a la sala. Revisá el código y tu conexión.':'Could not join the room. Check the code and your connection.',
   'Instalar como app':'Install as an app','Para instalarla como app: tocá Compartir y después “Agregar a inicio”.':'To install it as an app: tap Share and then “Add to Home Screen”.',
+  /* Trato: jugador o jugadora */
+  'El narrador me nombra como':'The narrator refers to me as','Jugador':'He / him','Jugadora':'She / her',
+  'Cómo te nombra el narrador':'How the narrator refers to you','¿Qué cambia?':'What does this change?','Jugador o jugadora':'He or she',
+  'Elegí si querés que el narrador y la app te traten como jugador o como jugadora durante la partida.':'Choose whether the narrator and the app should refer to you as he or she during the game.',
+  'En español cambia la terminación de algunas palabras y el nombre del rol: «Luján fue eliminada», «Fuiste eliminada», «Estás enamorada de…», «Luján era Cazadora».':'In Spanish, it changes the ending of some words and the role name: “Luján fue eliminada” instead of “eliminado”, “Luján era Cazadora” instead of “Cazador”.',
+  'En inglés cambia el pronombre: «She was the Hunter. She has 30 seconds to choose…» en lugar de «They were…».':'In English, it changes the pronoun: “She was the Hunter. She has 30 seconds to choose…” instead of “They were…”.',
+  'Si no elegís ninguno, en español se usa la forma masculina y en inglés, «they».':'If you choose neither, Spanish uses the masculine form and English uses “they”.',
+  'Solo cambia cómo se narra: no afecta tu rol ni el juego. Lo podés cambiar en la sala de espera, antes de que empiece la partida.':'It only changes the narration: it does not affect your role or the game. You can change it in the waiting room, before the game starts.',
+  'Fuiste eliminada':'You were eliminated','Estás eliminada':'You are eliminated','eliminada':'eliminated','{n} fue eliminada':'{n} was voted out',
+  'Cupido te flechó: estás enamorada de <b>{n}</b>.':"Cupid's arrow hit you: you are in love with <b>{n}</b>.",
+  'Protegido por reCAPTCHA de Google:':'Protected by Google reCAPTCHA:','Privacidad':'Privacy','Condiciones':'Terms',
   /* Cambiar nombre */
   'Cambiar mi nombre':'Change my name','Así te van a ver la mesa y los demás jugadores.':'This is how the host and the other players will see you.',
   'Nuevo nombre':'New name','Escribí un nombre.':'Type a name.',

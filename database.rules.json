@@ -51,6 +51,9 @@
             "name": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
             },
+            "g": {
+              ".validate": "newData.val() === 'm' || newData.val() === 'f'"
+            },
             "online": {
               ".write": "auth != null && auth.uid === $uid",
               ".validate": "newData.isBoolean() && newData.parent().child('name').exists()"

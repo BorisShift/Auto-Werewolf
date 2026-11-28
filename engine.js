@@ -49,7 +49,7 @@
      first               solo la primera noche.  once: una sola vez en la partida.  optional: puede no hacer nada.
      reveal              para 'inspect': 'role' (rol exacto) o 'team' (solo el bando).
      link                para 'link': tipo de vínculo (ver LINKS).
-     killText(n)         para 'kill': cómo se anuncia la muerte.
+     killText(n,g)       para 'kill': cómo se anuncia la muerte.  g: trato elegido por el jugador (f = femenino; si no, masculino).
      ask                 instrucción en pantalla.
      targets(me,A,ctx)   a quiénes puede elegir. me = id propio, A = vivos, ctx = {mates,kin,last,noRepeat,dead}.
      chron(t)            línea de la crónica final (t = nombre o "A y B").
@@ -78,7 +78,7 @@ export const R={
     desc:'Cada noche, junto a los demás lobos, elegís a quién devorar.',
     night:{order:3,prio:30,effect:'kill',call:'Lobos',plural:true,group:true,ask:'Pónganse de acuerdo y voten a quién devorar.',
       lines:['Los lobos huelen sangre esta noche.','Se escuchan aullidos a lo lejos.','Unos ojos amarillos brillan en la oscuridad.','Algo se mueve entre los árboles.'],
-      killText:n=>`${n} fue devorado por los lobos.`,
+      killText:(n,g)=>`${n} fue devorad${g==='f'?'a':'o'} por los lobos.`,
       targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.mates||[]).includes(x.id)),chron:t=>`🐺 Los lobos eligieron atacar a ${t}.`}},
   doctor:{n:'Doctor',
     abbr:"Dr",how:"Cada noche elegís a un jugador (podés ser vos) para protegerlo.",
@@ -153,7 +153,7 @@ export const R={
     desc:'Tenés dos pociones de un solo uso: la de vida salva a la víctima de los lobos (que ves esa noche) y la de muerte mata a quien elijas. Una poción por noche.',
     night:{order:3.6,prio:35,effect:'witch',charges:['heal','kill'],call:'Bruja',ask:'Elegí una poción o no uses ninguna.',
       lines:['Un caldero burbujea en la casa del bosque.','Huele a hierbas y a secretos.'],
-      killText:n=>`${n} murió envenenado.`,
+      killText:(n,g)=>`${n} murió envenenad${g==='f'?'a':'o'}.`,
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🧪 La Bruja actuó sobre ${t}.`}},
   medium:{n:'Médium',
     abbr:"M",how:"Cada noche elegís a un jugador muerto y descubrís qué rol tenía al morir.",
@@ -194,14 +194,14 @@ export const R={
     win:{prio:20,text:'El asesino en serie ha ganado.',check:(A,all,me)=>me.alive&&A.length<=2},
     night:{order:6,prio:32,effect:'kill',call:'Asesino en serie',ask:'Elegí a tu víctima.',
       lines:['Un cuchillo brilla bajo la luna.','Alguien camina solo por el pueblo, y no está de paseo.'],
-      killText:n=>`${n} fue asesinado.`,
+      killText:(n,g)=>`${n} fue asesinad${g==='f'?'a':'o'}.`,
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🔪 El Asesino en serie eligió a ${t}.`}},
   curtidor:{n:'Curtidor',
     abbr:"Ct",how:"Jugás tu propia partida: ganás solo si el pueblo te elimina por votación.",
     cases:["Si eso pasa, la partida termina en ese momento y pierden todos los demás.", "Si morís de otra forma (de noche, por el disparo del Cazador, de amor), no ganás.", "Mientras sigas con vida, no impedís que ganen la aldea o los lobos.", "Las investigaciones te muestran como “juega por su cuenta”."],
    ic:'🪓',team:'neutral',w:-2,
     desc:'Estás harto de la vida en el pueblo: ganás solo si te eliminan por votación. Si pasa, la partida termina y pierden todos los demás.',
-    win:{prio:5,text:'El curtidor ha ganado: consiguió que lo eliminaran.',check:(A,all,me)=>!!me.lynched}},
+    win:{prio:5,text:'El curtidor ha ganado: consiguió que el pueblo votara en su contra.',check:(A,all,me)=>!!me.lynched}},
   perro:{n:'Perro lobo',lobbyGroup:'variable',
     abbr:"PL",how:"La primera noche, antes que nadie, elegís de qué lado jugar.",
     cases:["Quedarte con la aldea: pasás a ser un Aldeano.", "Unirte a los lobos: pasás a ser un Lobo y cazás con la manada esa misma noche.", "Si no elegís a tiempo, seguís en la aldea, sin poderes.", "Nadie más se entera de lo que elegiste."],
@@ -280,6 +280,27 @@ export function stepCfg(role,step){
   if(r.night&&(r.night.step||role)===step)return r.night;
   if(r.joins&&r.joins.includes(step))return R[step]?.night||null;
   return null;
+}
+/* ¿Es válida la elección que mandó un jugador? La mesa la revisa antes de usarla, para que un celular modificado
+   no pueda hacer trampa (atacar a un compañero de manada, usar una poción gastada, elegir a un muerto...).
+   cfg: stepCfg del jugador.  t: lo que mandó.  me: su id.  A: vivos.  ctx: ctxOf del jugador.
+   o.victim: víctima de los lobos (Bruja).  o.spent: pociones ya usadas (Bruja).
+   'none' siempre vale: equivale a no hacer nada. */
+export function validChoice(cfg,t,me,A,ctx={},o={}){
+  if(!cfg)return false;
+  if(t==='none')return true;
+  if(cfg.options)return typeof t==='string'&&cfg.options.some(x=>x.id===t);
+  const ok=new Set((cfg.targets?cfg.targets(me,A,ctx):[]).map(x=>x.id));
+  const sp=o.spent||{};
+  if(cfg.effect==='witch'){
+    if(t==='heal')return !!o.victim&&!sp.heal;
+    return typeof t==='string'&&!sp.kill&&ok.has(t);
+  }
+  if(cfg.pick===2){
+    const a=Array.isArray(t)?t:t&&typeof t==='object'?Object.values(t):null;
+    return !!a&&a.length===2&&a[0]!==a[1]&&a.every(x=>typeof x==='string'&&ok.has(x));
+  }
+  return typeof t==='string'&&ok.has(t);
 }
 /* ¿Este rol actúa en este turno de la noche? */
 export const actsIn=(role,step)=>!!stepCfg(role,step);

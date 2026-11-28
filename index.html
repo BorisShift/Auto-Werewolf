@@ -265,6 +265,13 @@ body.host .verdict{font-size:26px}
 .lang button[aria-pressed="true"]{background:var(--ac);color:var(--acfg)}
 #hdr #lg{font-size:12.5px;font-weight:700;letter-spacing:.04em}
 /* Subtítulos de traducción: el mismo mensaje en el otro idioma, más chico y apagado */
+/* reCAPTCHA (App Check): su globo flotante tapaba los botones de abajo; Google permite ocultarlo si se muestra el aviso (.rcn en el inicio). */
+.grecaptcha-badge{visibility:hidden}
+.rcn{margin:22px 0 0;text-align:center;font-size:11.5px;color:var(--mut)}
+.rcn a{color:inherit}
+.gsw{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:12px 0 2px;font-size:13.5px;color:var(--mut)}
+.gsw .more{padding:4px 0}
+.lang.sm button{padding:5px 12px;font-size:13px}
 .bil{display:inline-flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:13.5px;color:var(--mut);cursor:pointer;text-align:left}
 .bil input{width:18px;height:18px;margin:0;accent-color:var(--ac);flex:none}
 .msg.tr,.ph .msg.tr,body.host .msg.tr{font:italic 500 16px/1.45 var(--ui);color:var(--mut);margin-top:6px}
@@ -283,22 +290,26 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,stepCfg,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
    mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
-import {LANG,setLang,T,RT,rn,M,Min,otherLang,mk,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
+import {LANG,setLang,T,RT,rn,M,Min,otherLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
   storageBucket:"werewolf-79fe9.firebasestorage.app",messagingSenderId:"592082394436",appId:"1:592082394436:web:315c70746291582fa88b11"});
 /* Firebase App Check: certifica que las peticiones vienen de esta app y no de un script que copió la clave pública.
    1) Consola de Firebase → App Check → Apps → registrá la app web con reCAPTCHA v3 y pegá aquí la "clave del sitio".
-   2) Para probar en tu computadora (localhost), la consola del navegador muestra un "debug token": registralo en App Check → Administrar tokens de depuración.
+   2) Para probar en tu computadora (localhost) con App Check aplicado, abrí la app con ?appcheck: la consola del navegador muestra un "debug token";
+      registralo en App Check → Administrar tokens de depuración.
    3) Cuando las métricas de App Check muestren solo solicitudes verificadas, activá "Aplicar" para Realtime Database.
    Mientras APPCHECK_SITE_KEY esté vacía, la app funciona igual pero sin esta protección. */
-const APPCHECK_SITE_KEY='';
-if(APPCHECK_SITE_KEY){
-  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
+const APPCHECK_SITE_KEY='6LcZMDcuAAAAAEB8Vc3TRlkhCDnfD49_4S0aMgbC';
+/* En la computadora (localhost) App Check queda apagado, salvo con ?appcheck: ahí usa el "debug token" del paso 2.
+   (Un debug token sin registrar deja colgada la conexión con la base de datos.) */
+const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+if(APPCHECK_SITE_KEY&&(!LOCAL||/[?&]appcheck(=|&|$)/.test(location.search))){
+  if(LOCAL)self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
   try{initializeAppCheck(fbApp,{provider:new ReCaptchaV3Provider(APPCHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('App Check',e)}
 }
 const db=getDatabase(fbApp),auth=getAuth(fbApp);
@@ -457,7 +468,7 @@ const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c
 /* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
 const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
 /* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
-const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${rn(x.shown)}`:'');
+const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${rn(x.shown,x.g)}`:'');
 /* Monograma de un rol: moneda con sus iniciales, del color de su bando (reemplaza a los emojis). */
 const emb=(k,sz='')=>{const r=RT(k);return r?`<span class="emb ${r.team}${sz?' '+sz:''}" aria-hidden="true">${esc(r.abbr||r.n[0])}</span>`:''};
 const packNames=ex=>ls().filter(x=>R[x.role]?.pack&&x.id!==ex&&x.alive).map(x=>x.name);
@@ -471,6 +482,32 @@ const langSw=(cls='')=>`<div class="lang ${cls}" role="group" aria-label="Idioma
    Pensado para clases de idiomas: se escucha en inglés y, si hace falta, se lee en español (o al revés). */
 let BIL=false;try{BIL=localStorage.getItem('aw-bil')==='1'}catch(e){}
 const bilSw=()=>`<label class="bil"><input type="checkbox" data-bil${BIL?' checked':''}><span>${T('Mostrar debajo la traducción al {l}',{l:T(otherLang()==='en'?'inglés':'español')})}</span></label>`;
+/* Trato del jugador (jugador / jugadora): 'm', 'f' o '' (sin elegir). Se recuerda en el celular y se guarda en players/{id}/g.
+   Lo usa la mesa al armar los mensajes (g) para que el narrador diga "eliminada" o "she". Detalles en i18n.js. */
+let GEN='';try{const g=localStorage.getItem('aw-trato');if(g==='m'||g==='f')GEN=g}catch(e){}
+const myG=()=>(PL[me]&&PL[me].g)||GEN;
+const genSw=(lbl=true)=>`<div class="gsw">${lbl?`<span>${T('El narrador me nombra como')}</span>`:''}<div class="lang l sm" role="group" aria-label="${T('El narrador me nombra como')}">${[['m','Jugador'],['f','Jugadora']].map(([k,l])=>`<button type="button" data-g="${k}" aria-pressed="${myG()===k}">${T(l)}</button>`).join('')}</div><button type="button" class="more" data-gq>${T('¿Qué cambia?')}</button></div>`;
+/* Tocar la opción elegida la deja sin elegir. En la sala de espera se guarda también en la sala. */
+function pickGender(k){
+  const g=myG()===k?'':k;GEN=g;try{localStorage.setItem('aw-trato',g)}catch(e){}
+  document.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===g)));
+  if(code&&!isHost&&PL[me]&&S?.phase==='lobby')set(ref(db,`rooms/${code}/players/${me}/g`),g||null).catch(()=>{});
+}
+function genderSheet(){
+  const el=document.getElementById('sheet');
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="gqT"><h2 id="gqT">${T('Jugador o jugadora')}</h2>
+    <p class="lead">${T('Elegí si querés que el narrador y la app te traten como jugador o como jugadora durante la partida.')}</p>
+    <ul><li>${T('En español cambia la terminación de algunas palabras y el nombre del rol: «Luján fue eliminada», «Fuiste eliminada», «Estás enamorada de…», «Luján era Cazadora».')}</li>
+    <li>${T('En inglés cambia el pronombre: «She was the Hunter. She has 30 seconds to choose…» en lugar de «They were…».')}</li>
+    <li>${T('Si no elegís ninguno, en español se usa la forma masculina y en inglés, «they».')}</li></ul>
+    <p class="sub">${T('Solo cambia cómo se narra: no afecta tu rol ni el juego. Lo podés cambiar en la sala de espera, antes de que empiece la partida.')}</p>
+    <button class="btn" id="shx">${T('Entendido')}</button></div>`;
+  el.hidden=false;
+  const kd=e=>{if(e.key==='Escape')close()};
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  document.addEventListener('keydown',kd);el.onclick=e=>{if(e.target===el)close()};
+  on('shx',close);document.getElementById('shx').focus();
+}
 /* Mensaje del narrador, con su traducción debajo si este celular la pidió. */
 const msgP=(x,c='')=>{const a=M(x);if(!a)return '';return `<p class="msg${c}">${esc(a)}</p>${BIL?`<p class="msg tr${c}" lang="${otherLang()}">${esc(Min(x,otherLang()))}</p>`:''}`};
 /* Traducción de un aviso privado (resultado de una investigación, nota de la carta). */
@@ -629,7 +666,7 @@ const phase=(k,t,sub='',o={})=>`<div class="ph${o.cls?' '+o.cls:''}"><span class
 const chip=(t,c='')=>`<span class="chip ${c}">${av(t)}${esc(t)}</span>`;
 const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
 const confetti=()=>`<div class="cf">${Array.from({length:22},(_,i)=>`<i style="left:${(i*37+5)%100}%;animation-delay:${(i%7)*.5}s;background:${['#f2c867','#8f7bff','#e86f7f','#6fcf9f'][i%4]}"></i>`).join('')}</div>`;
-const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T('eliminado')}</span>`}</span><b>${r?`${emb(REV[x.id],'sm')} ${r.n}`:'…'}</b></div>`}).join('')}</div>`;
+const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T(G('eliminado','eliminada',x.g||''))}</span>`}</span><b>${r?`${emb(REV[x.id],'sm')} ${esc(rn(REV[x.id],x.g))}`:'…'}</b></div>`}).join('')}</div>`;
 const endMsg=()=>S.msg?msgP(S.msg,' c'):'';
 /* La animación de la carta corre solo en los primeros instantes tras abrirla o cerrarla; si la pantalla se redibuja después, se muestra quieta. */
 function openCard(v){
@@ -643,7 +680,7 @@ function voteBars(){
   if(r.at!==resAnim){resAnim=r.at;resSeen=Date.now();setTimeout(draw,1300)}
   const tot=Math.max(1,r.yes+r.no+r.miss),an=Date.now()-resSeen<1200;
   const row=(l,v,c)=>`<span>${l}</span><div class="bar ${c}"><i style="width:${100*v/tot}%"></i></div><b>${v}</b>`;
-  return `<div class="card"><p class="eyebrow">${T('Resultado de la votación')}</p><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${T(r.out?'{n} fue eliminado':'{n} se salva',{n:esc(r.t)})}</p></div>`;
+  return `<div class="card"><p class="eyebrow">${T('Resultado de la votación')}</p><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${T(r.out?G('{n} fue eliminado','{n} fue eliminada',r.g||''):'{n} se salva',{n:esc(r.t)})}</p></div>`;
 }
 /* Votación a la vista (regla opcional): nombres de quienes votaron a favor y en contra. Sin la regla, solo se ven las cantidades. */
 function voteNames(yes,no){
@@ -680,7 +717,7 @@ function chronView(){
   return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}</li>`).join('')}</ul></details>`).join('')}</div>`;
 }
 /* Modo simulación: la mesa ve todos los roles para poder verificar lo que pasa. */
-const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role))}`:'—'}</b></div>`).join('')}</div>`:'';
+const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role,x.g))}`:'—'}</b></div>`).join('')}</div>`:'';
 /* Temporizador de debate: solo en la mesa, se actualiza dos veces por segundo sin redibujar la pantalla. */
 function tickTimer(){
   if(!isHost||!S||S.phase!=='day'||!S.until)return;
@@ -769,10 +806,11 @@ function home(err=''){
   <div class="card"><h2>${T('Unirme a una sala')}</h2><p class="sub">${T('Pedile el código a quien tenga la mesa.')}</p>
   <label class="fl" for="c">${T('Código de sala')}</label><input id="c" class="codein" placeholder="${T('4 letras')}" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <label class="fl" for="n">${T('Tu nombre')}</label><input id="n" placeholder="${T('Cómo te van a llamar')}" maxlength="16" autocomplete="nickname">
-  <div class="err">${esc(err)}</div><button class="btn" id="jn">${T('Entrar a la sala')}</button></div>
+  ${genSw()}<div class="err">${esc(err)}</div><button class="btn" id="jn">${T('Entrar a la sala')}</button></div>
   <div class="sep">${T('o')}</div>
   <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button>
-  <div class="center" id="insb"></div></div>`;
+  <div class="center" id="insb"></div>
+  ${APPCHECK_SITE_KEY?`<p class="rcn">${T('Protegido por reCAPTCHA de Google:')} <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${T('Privacidad')}</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">${T('Condiciones')}</a></p>`:''}</div>`;
   on('mk',async e=>{
     e.currentTarget.disabled=true;unlockAudio();keepAwake();
     /* Si el código ya está en uso, las reglas rechazan la escritura y se prueba con otro. */
@@ -792,7 +830,7 @@ function home(err=''){
       if(!ps[me]){
         if(s.val().phase!=='lobby')return home(T('Esa partida ya empezó. Solo se puede volver a entrar desde el mismo celular y navegador con el que se jugaba.'));
         if(Object.values(ps).some(p=>p.name.toLowerCase()===n.toLowerCase()))return home(T('Ese nombre ya está en la sala. Elegí otro.'));
-        await set(ref(db,`rooms/${c}/players/${me}`),{name:n,alive:true,ready:false});
+        await set(ref(db,`rooms/${c}/players/${me}`),{name:n,alive:true,ready:false,...(GEN?{g:GEN}:{})});
       }
       code=c;sv();listen();
     }catch(err){home(T('No se pudo entrar a la sala. Revisá el código y tu conexión.'))}
@@ -979,7 +1017,7 @@ function drawPlayer(){
   /* Vínculos (amantes y los que se sumen): cada tipo se describe en LINKS de engine.js. */
   /* Un vínculo recién creado no se muestra hasta el amanecer: así nadie tiene que abrir los ojos de noche. */
   const fresh=t=>S.phase==='night'&&(p.linksAt||{})[t]===S.n;
-  const linkCard=()=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&!fresh(t)).map(([t,o])=>{const L=LINKS[t],r=(p.linkRoles||{})[t];return `<div class="note">${t==='love'?T('Cupido te flechó: estás enamorado de <b>{n}</b>.',{n:nm(o)}):T('Tu {l} es <b>{n}</b>.',{l:esc(linkName(t)),n:nm(o)})}${L.showRole&&R[r]?' '+T('Su rol: <b>{r}</b>.',{r:esc(rn(r))}):''}</div>`}).join('');
+  const linkCard=()=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&!fresh(t)).map(([t,o])=>{const L=LINKS[t],r=(p.linkRoles||{})[t];return `<div class="note">${t==='love'?T(G('Cupido te flechó: estás enamorado de <b>{n}</b>.','Cupido te flechó: estás enamorada de <b>{n}</b>.'),{n:nm(o)}):T('Tu {l} es <b>{n}</b>.',{l:esc(linkName(t)),n:nm(o)})}${L.showRole&&R[r]?' '+T('Su rol: <b>{r}</b>.',{r:esc(rn(r,PL[o]?.g))}):''}</div>`}).join('');
   const lovCard=linkCard();
   const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
   const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
@@ -988,13 +1026,13 @@ function drawPlayer(){
   const backIn=`<b class="mk">AW</b><span>${T('Mi carta')}</span><small>${T('Tocala para verla. Se oculta sola.')}</small>`;
   const backFace=b=>b?`<button class="cardbtn" id="oc">${backIn}</button>`:`<div class="cardbtn face fr">${backIn}</div>`;
   const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
-  const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">${T('Tu rol')}</p><h2>${esc(rl.n)}</h2><p>${esc(rl.desc)}</p><button class="more" data-info="${p.role}">${T('Ver reglas completas')}</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(M(p.note))}${trS(p.note)}</div><button class="btn alt" id="nt">${T('Entendido')}</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">${T('Ocultar carta')}</button></div>`;
+  const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">${T('Tu rol')}</p><h2>${esc(rn(p.role,myG()))}</h2><p>${esc(rl.desc)}</p><button class="more" data-info="${p.role}">${T('Ver reglas completas')}</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(M(p.note))}${trS(p.note)}</div><button class="btn alt" id="nt">${T('Entendido')}</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">${T('Ocultar carta')}</button></div>`;
   /* Abierta: dorso y rol apilados, girados para mostrar el rol. Cerrándose: el mismo par gira de vuelta. Cerrada: solo el dorso. */
   const cardView=x=>{
     const anim=Date.now()-cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
     return card?`<div class="flip open${anim?' go':''}">${both}</div>`:anim&&cardAt?`<div class="flip back">${both}</div>`:backFace(true);
   };
-  if(ph==='lobby'){const L=ls();show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div><div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div>`);on('rn',renameSheet);return}
+  if(ph==='lobby'){const L=ls();show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div><div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div><div class="card"><h2>${T('Cómo te nombra el narrador')}</h2>${genSw(false)}</div>`);on('rn',renameSheet);return}
   if(ph==='end'){show(`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}${rolesTable()}${chronView()}`);return}
   if(ph==='roles'){
     show(`${phase('cards',T('Tu carta'),`<p class="sub">${T('Mirala sin que nadie vea tu pantalla.')}</p>`)}${cardView()}${p.ready?`<p class="sub c" style="margin-top:16px">${T('Listo. Esperando a los demás…')}</p>`:`<button class="btn" id="ok">${T('Ya vi mi rol')}</button>`}${deckBtn}`);
@@ -1002,10 +1040,10 @@ function drawPlayer(){
   }
   if(!p.alive){
     if(p.shoot&&!p.shootT){
-      show(`${phase('target',T('Fuiste eliminado'),`<p class="sub">${T('Elegí a quién llevarte con vos.')}</p>`)}${turnBar()}<div class="grid">${A.map(x=>`<button data-s="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>`);
+      show(`${phase('target',T(G('Fuiste eliminado','Fuiste eliminada')),`<p class="sub">${T('Elegí a quién llevarte con vos.')}</p>`)}${turnBar()}<div class="grid">${A.map(x=>`<button data-s="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>`);
       $.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/players/${me}/shootT`),b.dataset.s));return;
     }
-    show(`${phase('eyeoff',T('Estás eliminado'),`<p class="sub">${T('Seguí la partida en silencio, sin dar pistas.')}</p>`)}${deckBtn}`);return;
+    show(`${phase('eyeoff',T(G('Estás eliminado','Estás eliminada')),`<p class="sub">${T('Seguí la partida en silencio, sin dar pistas.')}</p>`)}${deckBtn}`);return;
   }
   if(ph==='night'){
     /* Mientras se llama a un turno, TODOS los vivos ven una grilla con el mismo aspecto: quien tiene el rol actúa de verdad
@@ -1098,6 +1136,7 @@ function draw(){
   const b=document.getElementById('lv');b.hidden=!code;document.getElementById('hdr').hidden=!code;
   b.innerHTML=`${ic('exit')}<span>${T(isHost?'Cerrar sala':'Salir')}</span>`;
   const lg=document.getElementById('lg');lg.hidden=!code;lg.textContent=LANG.toUpperCase();
+  setGender(isHost?'':myG());
   if(!code||!S)return;
   const PHN={lobby:T('En espera'),roles:T('Reparto'),night:T('Noche {n}',{n:S.n||1}),day:T('Día {n}',{n:S.n||1}),end:T('Final')},me0=!isHost&&PL[me];
   document.getElementById('hm').innerHTML=`<span class="pill">${T('Sala {c}',{c:code})}</span><span class="pill ac">${PHN[S.phase]||''}</span>${me0?`<span class="pill nm">${esc(me0.name)}</span>`:''}`;
@@ -1121,12 +1160,14 @@ function draw(){
    La mesa escribe en nombre de los bots (las reglas se lo permiten porque es la dueña de la sala).
    Cada acción se agenda una sola vez con una pequeña demora, para que parezca un jugador. */
 const BOTN=['Ana','Beto','Caro','Dani','Eli','Fede','Gabi','Hugo','Inés','Juan','Kari','Leo','Mora','Nico','Oli','Pau'];
+/* Trato de cada bot, para probar las tres formas (los nombres ambiguos quedan sin elegir). */
+const BOTG={Ana:'f',Caro:'f',Inés:'f',Kari:'f',Mora:'f',Beto:'m',Fede:'m',Hugo:'m',Juan:'m',Leo:'m',Nico:'m'};
 const BOTQ=new Set();
 async function addBots(n){
   const used=new Set(ls().map(x=>x.name.toLowerCase())),u={};
   for(let i=0;i<n;i++){
     let name=BOTN.find(x=>!used.has(x.toLowerCase()))||'Bot '+(used.size+1);used.add(name.toLowerCase());
-    u[`rooms/${code}/players/bot_${Math.random().toString(36).slice(2,8)}`]={name,alive:true,ready:false,bot:true};
+    u[`rooms/${code}/players/bot_${Math.random().toString(36).slice(2,8)}`]={name,alive:true,ready:false,bot:true,...(BOTG[name]?{g:BOTG[name]}:{})};
   }
   await update(ref(db),u);
 }
@@ -1219,7 +1260,7 @@ async function startGame(){
   await update(ref(db),u);
   await syncSecrets();
   LOGH=mk('h',{p:'deal'});
-  ls().forEach(x=>log(mk('deal',{n:x.name,r:x.role})));
+  ls().forEach(x=>log(mk('deal',{n:x.name,g:x.g,r:x.role})));
   await put('s',{phase:'roles'});AMB.fx('reparto');
   await until(()=>ls().every(p=>p.ready));
   await loop(1,null);
@@ -1282,16 +1323,16 @@ async function kill(list,ann){
     await put(`players/${id}/alive`,false);
     if(cause==='lynch')await put(`players/${id}/lynched`,true);
     /* why(nombre) devuelve el mensaje de la muerte; se le suma el rol si la regla de revelar está activa. */
-    const tx=[w(p.name)];
-    if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx.push(mk('was',{r:p.role}))}
-    all.push(...tx);rest.push(...tx);dead.push({name:p.name,text:tx});log(CFGR.reveal?tx:[...tx,mk('wasp',{r:p.role})]);
+    const tx=[w(p.name,p.g)];
+    if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx.push(mk('was',{r:p.role,g:p.g}))}
+    all.push(...tx);rest.push(...tx);dead.push({name:p.name,text:tx});log(CFGR.reveal?tx:[...tx,mk('wasp',{r:p.role,g:p.g})]);
     for(const fx of partnerEffects(ls(),id)){
       if(fx.action==='die')q.push({id:fx.id,why:n=>mk('ldeath',{l:fx.type,n}),cause:'link'});
       else if(fx.action&&fx.action.convert){
         const r=fx.action.convert;conv=true;
         await put(`secret/${fx.id}/role`,r);
-        log(mk('lconv',{n:PL[fx.id]?.name,r,l:fx.type}));
-        await put(`secret/${fx.id}/note`,[mk('lconvnote',{r,l:fx.type}),R[r].pack?mk('packnext'):null].filter(Boolean));
+        log(mk('lconv',{n:PL[fx.id]?.name,g:PL[fx.id]?.g,r,l:fx.type}));
+        await put(`secret/${fx.id}/note`,[mk('lconvnote',{r,g:PL[fx.id]?.g,l:fx.type}),R[r].pack?mk('packnext'):null].filter(Boolean));
       }
     }
     if(deathAction(p,cause)==='shoot')H.push(p);
@@ -1303,7 +1344,7 @@ async function kill(list,ann){
 /* Turno del Cazador: el narrador lo anuncia y, cuando termina de hablar, su celular muestra a quién puede llevarse
    (así el tiempo límite no corre mientras habla el narrador). Devuelve el id elegido, o null. */
 async function hunt(p){
-  const id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,sus:S.sus||null,until:S.until||null,res:S.res||null};
+  const id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,g:p.g,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,sus:S.sus||null,until:S.until||null,res:S.res||null};
   await put('s',base);
   await say(m);
   await put('s',{...base,key:'hunt'+id+(S.n||0),tl:lim||null});
@@ -1342,14 +1383,16 @@ async function runStep(N,k,q){
   await say([rl&&rl.length?pick(rl):'',open]);
   if(live.length){
     skip=false;let tm=0;
-    const voted=()=>live.every(p=>ACT[p.id]&&ACT[p.id].key===key);
-    const cur=()=>live.filter(p=>ACT[p.id]&&ACT[p.id].key===key).map(p=>ACT[p.id].t);
+    /* Solo cuentan las elecciones válidas (validChoice en engine.js): una trampa se ignora como si no hubiera elegido. */
+    const A0=alive(),okAct=p=>{const a=ACT[p.id];return !!a&&a.key===key&&validChoice(stepCfg(p.role,k),a.t,p.id,A0,ctxOf(p),{victim:(SEC[p.id]||{}).victim,spent:used[p.role]})};
+    const voted=()=>live.every(okAct);
+    const cur=()=>live.filter(okAct).map(p=>ACT[p.id].t);
     if(grp&&live.length>1){
       /* Varios en la manada: se espera a que coincidan. Si todos votaron y no coinciden, tienen 25 segundos más; después decide la mayoría. */
       await until(()=>{if(skip||to||(voted()&&unanimous(cur())))return true;if(voted()&&!tm)tm=setTimeout(()=>{to=true;ping()},FAST?2500:25000);return false});
     }else await until(()=>skip||to||voted());
     clearTimeout(tm);skip=false;
-    const acted=live.filter(p=>ACT[p.id]&&ACT[p.id].key===key);
+    const acted=live.filter(okAct);
     if(!acted.length)log(mk('noact',{r:k}));
     const infos=[];
     for(const unit of grp?(acted.length?[acted]:[]):acted.map(a=>[a])){
@@ -1373,18 +1416,18 @@ async function runStep(N,k,q){
       }else if(eff==='inspect'){
         const tp=P(t);
         /* Lo que ve la investigación respeta los disfraces (seen en engine.js). */
-        if(tp){const sn=seen(tp),txt=r.reveal==='team'?mk('inspT',{n:tp.name,t:sn.team}):mk('insp',{n:tp.name,r:sn.role});log([mk('chron',{r:k,t:[tp.name]}),mk('result'),txt]);infos.push([ids[0],txt])}
+        if(tp){const sn=seen(tp),txt=r.reveal==='team'?mk('inspT',{n:tp.name,g:tp.g,t:sn.team}):mk('insp',{n:tp.name,g:tp.g,r:sn.role});log([mk('chron',{r:k,t:[tp.name]}),mk('result'),txt]);infos.push([ids[0],txt])}
       }else if(eff==='compare'){
         const [a,b]=t.map(P);
         if(a&&b){const txt=mk('cmp',{a:a.name,b:b.name,same:seen(a).team===seen(b).team});log([mk('chron',{r:k,t:nmA(t)}),mk('result'),txt]);infos.push([ids[0],txt])}
       }else if(eff==='choose'){
         /* Elegir entre opciones (Perro lobo): la opción convierte al jugador en un rol. */
         const op=(r.options||[]).find(o=>o.id===t);
-        if(op){log(mk('chron',{r:k,o:op.id}));await setRole(ids[0],op.role,mk('chose',{by:k,o:op.id,r:op.role}))}
+        if(op){log(mk('chron',{r:k,o:op.id}));await setRole(ids[0],op.role,mk('chose',{by:k,o:op.id,g:PL[ids[0]]?.g,r:op.role}))}
       }else if(eff==='copy'){
         /* Copiar el rol de otro (Doble). */
         const tp=P(t);
-        if(tp){log([mk('chron',{r:k,t:[tp.name]}),mk('nowis',{r:tp.role})]);await setRole(ids[0],tp.role,mk('copied',{n:tp.name,r:tp.role}))}
+        if(tp){log([mk('chron',{r:k,t:[tp.name]}),mk('nowis',{r:tp.role,g:PL[ids[0]]?.g})]);await setRole(ids[0],tp.role,mk('copied',{n:tp.name,g:PL[ids[0]]?.g,r:tp.role}))}
       }else if(eff==='witch'){
         /* Bruja: 'heal' = poción de vida sobre la víctima; un id = poción de muerte sobre esa persona. Cada poción, una vez. */
         const sp=(MEM.used||{})[unit[0].role]||{},vic=(SEC[ids[0]]||{}).victim;
@@ -1444,26 +1487,28 @@ async function night(N){
   await syncSecrets();
   for(const [a,b] of s.swaps){
     log(mk('swapped',{a:PL[a].name,b:PL[b].name}));
-    for(const id of [a,b]){const r=P(id).role;await put(`secret/${id}/note`,[mk('swapnote',{r}),R[r].pack?mk('mates',{t:packNames(id)}):null].filter(Boolean))}
+    for(const id of [a,b]){const r=P(id).role;await put(`secret/${id}/note`,[mk('swapnote',{r,g:PL[id]?.g}),R[r].pack?mk('mates',{t:packNames(id)}):null].filter(Boolean))}
   }
   for(const id of s.converted){
-    const r=s.roles[id];log(mk('converted',{n:PL[id].name,r}));
-    await put(`secret/${id}/note`,[mk('convnote',{r}),...(R[r].pack?[mk('convpack'),mk('mates',{t:packNames(id)})]:[])]);
+    const r=s.roles[id];log(mk('converted',{n:PL[id].name,g:PL[id].g,r}));
+    await put(`secret/${id}/note`,[mk('convnote',{r,g:PL[id]?.g}),...(R[r].pack?[mk('convpack'),mk('mates',{t:packNames(id)})]:[])]);
   }
   for(const [t,g] of s.guarded)log(mk('guarded',{g:PL[g].name,n:PL[t].name}));
   s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(mk('protected',{n:PL[id].name})));
-  for(const id of s.immune)log(mk('immune',{n:PL[id].name}));
+  for(const id of s.immune)log(mk('immune',{n:PL[id].name,g:PL[id].g}));
   for(const id of s.resisted){log(mk('resisted',{n:PL[id].name}));await put(`secret/${id}/note`,mk('resnote'))}
   /* Pantalla de muertes: la primera con la frase del amanecer; si el Cazador dispara, otra después con lo que provocó. */
   let first=true;
   const ann=async(tx,d)=>{await showDeaths(d,[first?pick(lines().dead):'',...tx],!first);first=false};
-  const k=await kill(s.dead.map(d=>({id:d.id,why:n=>mk('kill',{by:d.by,n}),cause:'night'})),ann);
+  const k=await kill(s.dead.map(d=>({id:d.id,why:(n,g)=>mk('kill',{by:d.by,n,g}),cause:'night'})),ann);
   if(k.rest.length)await ann(k.rest,k.dead);
   pre=k.all.length?'':pick(lines().none);
   return k.all.length?k.all:mk('nodeath');
 }
 
-const dayReq=()=>ls().find(p=>DACT[p.id]&&p.alive&&R[p.role]?.day);
+/* Acción de día pendiente. La mesa también la revisa: objetivo vivo y permitido, y poder sin gastar. */
+const dayOk=p=>{const dc=R[p.role]?.day,t=DACT[p.id];return !!dc&&typeof t==='string'&&!(dc.once&&(MEM.used||{})[p.role]===true)&&dc.targets(p.id,alive(),ctxOf(p)).some(x=>x.id===t)};
+const dayReq=()=>ls().find(p=>DACT[p.id]&&p.alive&&dayOk(p));
 /* La votación termina cuando votaron todos los vivos conectados; la mesa también puede cerrarla a mano. */
 const voteDone=()=>alive().filter(p=>p.online!==false&&!p.novote).every(p=>(VOTE.votes||{})[p.id]!==undefined);
 
@@ -1497,11 +1542,11 @@ async function day(msg,N){
       m=k.all.length?k.all:mk('nothing');sp=k.all.length?k.rest:m;
     }else{
       closeV=false;
-      const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?';
+      const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?',tg=PL[v.target]?.g;
       VOTE=VRAW=null;await put('vote',null);await put('ballots',null);
       AMB.fx(vr.out?'eliminado':'salvado');
-      log(mk('votelog',{t:tn,y:vr.yes,no:vr.no,m:vr.miss,out:vr.out}));
-      res={t:tn,...vr,at:Date.now()};
+      log(mk('votelog',{t:tn,g:tg,y:vr.yes,no:vr.no,m:vr.miss,out:vr.out}));
+      res={t:tn,...(tg?{g:tg}:{}),...vr,at:Date.now()};
       if(CFGR.openVote){const vs=v.votes||{},by=x=>A.filter(p=>vs[p.id]===x).map(p=>p.name);res.yn=by(1);res.nn=by(0)}
       const tally=mk('tally',{y:vr.yes,no:vr.no,m:vr.miss}),an=annDay([tally],res);
       let o;
@@ -1509,13 +1554,13 @@ async function day(msg,N){
       else{
         /* Gancho onLynch de la ficha: algunos roles sobreviven a la primera votación (y pueden quedar revelados o sin voto). */
         const tp=P(v.target),lo=tp?lynchOutcome(tp):{dies:true};
-        if(lo.dies){const k=await kill([{id:v.target,why:n=>mk('lynched',{n}),cause:'lynch'}],an);o=k.all;if(an.said)sp=k.rest}
+        if(lo.dies){const k=await kill([{id:v.target,why:(n,g)=>mk('lynched',{n,g}),cause:'lynch'}],an);o=k.all;if(an.said)sp=k.rest}
         else{
           const w={[`rooms/${code}/players/${v.target}/spared`]:true};
           if(lo.reveal)w[`rooms/${code}/players/${v.target}/shown`]=tp.role;
           if(lo.noVote)w[`rooms/${code}/players/${v.target}/novote`]=true;
           await update(ref(db),w);
-          const tx=[mk('spare',{r:tp.role,n:tn}),lo.reveal?mk('was',{r:tp.role}):null].filter(Boolean);
+          const tx=[mk('spare',{r:tp.role,n:tn,g:tg}),lo.reveal?mk('was',{r:tp.role,g:tg}):null].filter(Boolean);
           log(tx);o=tx;
         }
       }
@@ -1554,7 +1599,7 @@ async function sweep(){
 document.getElementById('lv').onclick=()=>{if(confirm(T(isHost?'¿Cerrar la sala para todos los jugadores?':'¿Salir de la sala?')))leave()};
 /* Idioma: lo elige cada dispositivo (inicio, barra superior o tarjeta del narrador) y se redibuja todo en el acto. */
 document.getElementById('lg').onclick=()=>switchLang(LANG==='es'?'en':'es');
-document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b){e.preventDefault();switchLang(b.dataset.lang)}});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-g]');if(g){e.preventDefault();pickGender(g.dataset.g);return}if(e.target.closest('[data-gq]')){e.preventDefault();genderSheet();return}const b=e.target.closest('[data-lang]');if(b){e.preventDefault();switchLang(b.dataset.lang)}});
 /* Subtítulos de traducción: se guardan en este celular y se redibuja la pantalla para mostrarlos u ocultarlos. */
 document.addEventListener('change',e=>{if(!e.target.matches('[data-bil]'))return;BIL=e.target.checked;try{localStorage.setItem('aw-bil',BIL?'1':'0')}catch(err){}if(code&&S)draw()});
 function switchLang(l){
