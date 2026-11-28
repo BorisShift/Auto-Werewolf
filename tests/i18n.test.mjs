@@ -122,3 +122,22 @@ test('con "jugadora", el rol que nombra a una persona va en femenino (solo en es
   assert.equal(rn('cazador','f'),'Hunter');
   setLang('es');
 });
+
+test('Brujo, y los anuncios de votación en los dos idiomas', ()=>{
+  setLang('es');
+  assert.equal(M(mk('was',{r:'bruja',g:'m'})),'Era Brujo.');
+  assert.equal(M(mk('was',{r:'bruja',g:'f'})),'Era Bruja.');
+  assert.equal(M(mk('was',{r:'bruja'})),'Era Bruja.');
+  assert.equal(M(mk('vcall',{o:'Ana',t:'Beto'})),'Ana abre una votación contra Beto. ¿Alguien la secunda?');
+  setLang('en');
+  assert.equal(M(mk('was',{r:'bruja',g:'m'})),'He was the Witch.');
+  assert.equal(M(mk('vopen',{t:'Beto'})),'The vote against Beto is open. Everyone, vote now.');
+  setLang('es');
+});
+
+test('Cupido va sin artículo en inglés', ()=>{
+  setLang('en');
+  assert.equal(M(mk('insp',{n:'Dani',r:'cupido'})),'Dani is Cupid.');
+  assert.equal(M(mk('insp',{n:'Dani',r:'vidente'})),'Dani is the Seer.');
+  setLang('es');
+});
