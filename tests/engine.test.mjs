@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,inspectText,resolveNight,
   deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount,weight,balance,
-  stepCfg,compareText} from '../engine.js';
+  stepCfg,compareText,validChoice} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
 const fixed=v=>()=>v;
@@ -392,4 +392,36 @@ test('Perro lobo y Doble: actúan solo la primera noche, antes que todos', ()=>{
 test('checkSetup cuenta todo el bando de los lobos', ()=>{
   assert.match(checkSetup(6,2,['esbirro']),/menos de la mitad/);
   assert.equal(checkSetup(7,2,['esbirro']),null);
+});
+
+test('validChoice: la mesa rechaza elecciones que la pantalla no ofrece', ()=>{
+  const A=['a','b','c','d'].map(id=>({id,alive:true})),dead=[{id:'x',alive:false}];
+  const lobo=stepCfg('lobo','lobo');
+  assert.ok(validChoice(lobo,'c','a',A,{mates:['b']}));
+  assert.ok(!validChoice(lobo,'b','a',A,{mates:['b']}),'atacar a un compañero de manada');
+  assert.ok(!validChoice(lobo,'a','a',A,{mates:['b']}),'atacarse a sí mismo');
+  assert.ok(!validChoice(lobo,'x','a',A,{mates:['b']}),'atacar a un muerto');
+  assert.ok(!validChoice(lobo,'zzz','a',A,{}),'id inventado');
+  assert.ok(!validChoice(lobo,['c','d'],'a',A,{}),'dos objetivos donde va uno');
+  assert.ok(validChoice(lobo,'none','a',A,{}));
+  const doc=stepCfg('doctor','doctor');
+  assert.ok(validChoice(doc,'a','a',A,{}),'el Doctor puede protegerse');
+  assert.ok(!validChoice(doc,'c','a',A,{noRepeat:true,last:'c'}),'repetir con la regla activada');
+  const cup=stepCfg('cupido','cupido');
+  assert.ok(validChoice(cup,['a','c'],'a',A,{}));
+  assert.ok(validChoice(cup,{0:'a',1:'c'},'a',A,{}),'como llega de la base de datos');
+  assert.ok(!validChoice(cup,['c','c'],'a',A,{}),'la misma persona dos veces');
+  assert.ok(!validChoice(cup,'c','a',A,{}),'uno solo');
+  const bru=stepCfg('bruja','bruja');
+  assert.ok(validChoice(bru,'heal','a',A,{},{victim:'c'}));
+  assert.ok(!validChoice(bru,'heal','a',A,{},{victim:'c',spent:{heal:true}}),'poción de vida gastada');
+  assert.ok(!validChoice(bru,'heal','a',A,{},{}),'sin víctima no hay a quién curar');
+  assert.ok(!validChoice(bru,'c','a',A,{},{spent:{kill:true}}),'poción de muerte gastada');
+  const med=stepCfg('medium','medium');
+  assert.ok(validChoice(med,'x','a',A,{dead}));
+  assert.ok(!validChoice(med,'c','a',A,{dead}),'el Médium solo consulta muertos');
+  const perro=stepCfg('perro','perro');
+  assert.ok(validChoice(perro,perro.options[0].id,'a',A,{}));
+  assert.ok(!validChoice(perro,'lobo','a',A,{}),'opción inventada');
+  assert.ok(!validChoice(null,'c','a',A,{}),'quien no actúa en este turno');
 });
