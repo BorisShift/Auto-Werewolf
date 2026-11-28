@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -20,11 +21,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publicar:
+  # 1) Pruebas y preparación del sitio.
+  preparar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,10 +35,19 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html engine.js i18n.js sw.js manifest.webmanifest icons _site/
-      # Estas tres acciones van juntas: si se actualiza una, conviene actualizar las tres a sus versiones actuales.
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+  # 2) Publicación, en un trabajo aparte: empieza recién cuando el paquete del sitio terminó de subirse.
+  #    (Si se publica en el mismo trabajo, a veces GitHub todavía no lo registró y falla con "No artifacts named github-pages".)
+  publicar:
+    needs: preparar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
