@@ -258,9 +258,15 @@ body.host .verdict{font-size:26px}
 @keyframes up{from{transform:translateY(40px);opacity:0}}@keyframes fd{from{opacity:0}}
 @media(min-width:700px){#sheet{place-items:center}#sheet .pane{border-radius:22px}}
 .sim{border-style:dashed}
+/* Selector de idioma */
+.lang{display:flex;gap:4px;width:max-content;margin:0 auto;padding:4px;border-radius:999px;border:1px solid var(--line2);background:var(--surface2)}
+.lang.l{margin:0}
+.lang button{padding:7px 16px;border:0;border-radius:999px;background:transparent;font-size:13.5px;font-weight:600;color:var(--mut)}
+.lang button[aria-pressed="true"]{background:var(--ac);color:var(--acfg)}
+#hdr #lg{font-size:12.5px;font-weight:700;letter-spacing:.04em}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body data-ph="night"><div class="sky"><div class="st"></div></div>
-<header id="hdr" hidden><span class="brand">Auto-Werewolf</span><span class="hm" id="hm"></span><button id="snd" class="ib" hidden title="Sonido ambiente" aria-label="Sonido ambiente"></button><button id="lv" hidden></button></header>
+<header id="hdr" hidden><span class="brand">Auto-Werewolf</span><span class="hm" id="hm"></span><button id="snd" class="ib" hidden></button><button id="lg" class="ib" hidden title="Idioma / Language" aria-label="Idioma / Language"></button><button id="lv" hidden></button></header>
 <div id="app"></div><div id="dth" hidden></div><div id="sheet" hidden></div><div id="off" role="status" aria-live="polite"><span>Sin conexión.</span> Reconectando… No cierres la app.</div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -268,7 +274,10 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,TEAMS,specials,maxCopies,actsIn,stepCfg,compareText,nightSteps,tally,unanimous,isBlocked,inspectText,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,winInfo,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
+/* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
+   mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
+import {LANG,setLang,T,RT,rn,M,mk,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
 const fbApp=initializeApp({
   apiKey:"AIzaSyDwKIjMLTvIJKpgyTOdXvrWIE4Ixh-HbR4",authDomain:"werewolf-79fe9.firebaseapp.com",
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
@@ -301,28 +310,16 @@ const nap=ms=>sleep(FAST?ms*.12:ms);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const winText=w=>winInfo(w).text;
+const pickI=a=>Math.floor(Math.random()*a.length);
 
-/* Banco de frases del narrador: para cada momento se elige una al azar. Las frases de cada rol al llamarlo viven en su ficha (night.lines). */
-const LINES={
-  night:['Cae la noche sobre el pueblo. Todos, cierren los ojos.','La luna se alza sobre el pueblo. Todos, cierren los ojos.','Las velas se apagan una a una. Es de noche: todos, cierren los ojos.','El pueblo se va a dormir y el silencio lo cubre todo. Cierren los ojos.'],
-  dawn:['Amanece en el pueblo. Todos, abran los ojos y revisen su carta.','El sol asoma por el horizonte. Abran los ojos y revisen su carta.','Canta el gallo y el pueblo despierta. Abran los ojos y revisen su carta.'],
-  dead:['Al amanecer, el pueblo descubre que','Con la primera luz llega la tragedia:','La noche dejó su marca.','Un grito rompe la calma de la mañana.'],
-  none:['Esta noche no murió nadie.','Milagro: esta noche nadie murió.','El pueblo cuenta a los suyos y no falta nadie. Esta noche no murió nadie.'],
-  debate:['Que comience el debate.','Pueblo, es hora de hablar: ¿quién es el lobo?','Miren a su alrededor. Alguien miente. Que empiece el debate.'],
-  win:{
-    aldea:['El último lobo cae y el pueblo por fin respira tranquilo. La aldea ha ganado.','La amenaza terminó. La aldea ha ganado.'],
-    lobos:['Los aullidos cubren el pueblo y ya nadie puede detenerlos. Los lobos han ganado.','El pueblo cayó bajo los colmillos. Los lobos han ganado.'],
-    amantes:['Solo quedan los amantes, tomados de la mano. Los amantes han ganado.','Contra todo y contra todos, el amor sobrevivió. Los amantes han ganado.']
-  }
-};
+/* Las frases del narrador (noche, amanecer, debate, victoria) viven en i18n.js, en los dos idiomas. Las de cada rol, en su ficha. */
 
 /* ---------- Sonido (solo la mesa) ----------
    Los audios viven en un repositorio aparte de GitHub y se sirven gratis con jsDelivr, así no pasan por Netlify.
    AUDIO_BASE es la carpeta de ese repositorio, terminada en "/":
      https://cdn.jsdelivr.net/gh/USUARIO/REPOSITORIO@main/
    Para probar audios sin subirlos, abrí la app con ?audio=<carpeta> (por ejemplo ?audio=http://localhost:8766/).
-   Cada sonido es opcional: si falta su archivo, el fondo usa el ambiente sintético de siempre y el efecto no suena.
+   Cada sonido es opcional: si falta su archivo, simplemente no suena (no hay sonidos sintéticos de reemplazo).
    Los jugadores nunca descargan audios: solo la mesa, una vez, y después los guarda el navegador.
    El fondo baja solo mientras habla el narrador; los efectos no. */
 const AUDIO_BASE='https://cdn.jsdelivr.net/gh/BorisShift/Auto-Werewolf-Audio@main/';
@@ -338,7 +335,7 @@ const SND={
 };
 const audioBase=(()=>{let b='';try{b=new URLSearchParams(location.search).get('audio')||''}catch(e){}b=b||AUDIO_BASE;return b&&!b.endsWith('/')?b+'/':b})();
 const AMB=(()=>{
-  let ctx=null,master=null,bed=null,fxg=null,mode='off',tm=0,on=true,duck=false,cur=null;
+  let ctx=null,master=null,bed=null,fxg=null,mode='off',on=true,duck=false,cur=null;
   const buf={},loading={};
   try{on=localStorage.getItem('aw-amb')!=='0'}catch(e){}
   const apply=()=>{if(!master)return;const t=ctx.currentTime;master.gain.setTargetAtTime(on?1:0,t,.25);bed.gain.setTargetAtTime(duck?.22:1,t,.35)};
@@ -350,7 +347,24 @@ const AMB=(()=>{
       .then(r=>r.ok?r.arrayBuffer():null)
       .then(a=>a?new Promise((res,rej)=>ctx.decodeAudioData(a,res,rej)):null)
       .catch(()=>null)
-      .then(b=>{buf[k]=b;return b}));
+      .then(b=>{try{b=b&&prep(k,b)}catch(e){}buf[k]=b;return b}));
+  }
+  /* Deja cada audio listo para sonar parejo, sin importar cómo vino el archivo:
+     1) Iguala el volumen: fondos a un nivel medio de -20 dB, efectos a -18 dB, sin pasarse del pico.
+        Así SND[k].vol es solo un ajuste fino y un archivo nuevo más fuerte o más bajo no desentona.
+     2) Fondos en bucle: funde los últimos 2 s sobre los primeros, para que la vuelta al principio no haga "clic". */
+  function prep(k,b){
+    const loop=SND[k]?.loop,ch=[...Array(b.numberOfChannels)].map((_,i)=>b.getChannelData(i));
+    let ss=0,pk=0,n=0;for(const d of ch)for(let i=0;i<d.length;i++){const v=d[i];ss+=v*v;n++;const a=v<0?-v:v;if(a>pk)pk=a}
+    const rms=Math.sqrt(ss/(n||1));
+    if(rms>1e-5&&pk>0){const g=Math.min(Math.pow(10,(loop?-20:-18)/20)/rms,.95/pk);for(const d of ch)for(let i=0;i<d.length;i++)d[i]*=g}
+    if(!loop)return b;
+    const L=b.length,X=Math.min(Math.round(b.sampleRate*2),Math.floor(L/4)),N=L-X;
+    if(X<64)return b;
+    const o=ctx.createBuffer(b.numberOfChannels,N,b.sampleRate);
+    ch.forEach((d,c)=>{const w=o.getChannelData(c);w.set(d.subarray(0,N));
+      for(let i=0;i<X;i++){const t=i/X*Math.PI/2;w[i]=d[i]*Math.sin(t)+d[N+i]*Math.cos(t)}});
+    return o;
   }
   function init(){
     try{
@@ -363,28 +377,6 @@ const AMB=(()=>{
       }
       if(ctx.state==='suspended')ctx.resume();
     }catch(e){}
-  }
-  /* ----- Ambiente sintético (respaldo si no hay archivo de fondo) ----- */
-  function tone(type,f0,f1,t0,dur,g,out){
-    const o=ctx.createOscillator(),e=ctx.createGain();
-    o.type=type;o.frequency.setValueAtTime(f0,t0);if(f1)o.frequency.exponentialRampToValueAtTime(f1,t0+dur);
-    e.gain.setValueAtTime(0,t0);e.gain.linearRampToValueAtTime(g,t0+dur*.15);e.gain.exponentialRampToValueAtTime(.0001,t0+dur);
-    o.connect(e);e.connect(out||bed);o.start(t0);o.stop(t0+dur+.05);
-  }
-  const cricket=()=>{const t=ctx.currentTime+.05,f=4200+Math.random()*600,n=2+Math.floor(Math.random()*3);for(let i=0;i<n;i++)tone('sine',f,0,t+i*.07,.045,.0125)};
-  const bird=()=>{const t=ctx.currentTime+.05,n=2+Math.floor(Math.random()*4),b=2200+Math.random()*1500;for(let i=0;i<n;i++){const a=b*(1+Math.random()*.25);tone('sine',a,a*(1.2+Math.random()*.4),t+i*.14,.09,.011)}};
-  function tick(){
-    clearTimeout(tm);if(!ctx||(mode!=='night'&&mode!=='day')||cur)return;
-    if(on&&ctx.state==='running')(mode==='night'?cricket:bird)();
-    tm=setTimeout(tick,mode==='night'?300+Math.random()*900:1200+Math.random()*3200);
-  }
-  function synthHowl(){
-    const t=ctx.currentTime+.05,o=ctx.createOscillator(),lfo=ctx.createOscillator(),lg=ctx.createGain(),f=ctx.createBiquadFilter(),e=ctx.createGain();
-    o.type='sawtooth';f.type='lowpass';f.frequency.value=1000;f.Q.value=5;
-    o.frequency.setValueAtTime(260,t);o.frequency.exponentialRampToValueAtTime(540,t+.9);o.frequency.setValueAtTime(540,t+1.8);o.frequency.exponentialRampToValueAtTime(360,t+3);
-    lfo.frequency.value=5.5;lg.gain.value=8;lfo.connect(lg);lg.connect(o.frequency);
-    e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(.075,t+.5);e.gain.setValueAtTime(.075,t+2.2);e.gain.exponentialRampToValueAtTime(.0001,t+3.1);
-    o.connect(f);f.connect(e);e.connect(fxg);o.start(t);lfo.start(t);o.stop(t+3.2);lfo.stop(t+3.2);
   }
   /* ----- Fondo en bucle: cruza suavemente del anterior al nuevo ----- */
   function stopBed(){
@@ -401,13 +393,12 @@ const AMB=(()=>{
       const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;s.loop=true;
       g.gain.value=0;g.gain.setTargetAtTime(SND[k].vol,ctx.currentTime,.8);s.connect(g);g.connect(bed);s.start();cur={s,g};
     }
-    tick();
   }
   /* ----- Efectos ----- */
   async function fx(k){
     if(!ctx||!on)return;
     const b=await load(k);
-    if(!b){if(k==='aullido')synthHowl();return}
+    if(!b)return;
     const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=SND[k]?.vol??.8;s.connect(g);g.connect(fxg);s.start();
   }
   return {init,fx,setMode,
@@ -457,15 +448,23 @@ const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c
 /* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
 const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
 /* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
-const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${R[x.shown].n}`:'');
+const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${rn(x.shown)}`:'');
 /* Monograma de un rol: moneda con sus iniciales, del color de su bando (reemplaza a los emojis). */
-const emb=(k,sz='')=>{const r=R[k];return r?`<span class="emb ${r.team}${sz?' '+sz:''}" aria-hidden="true">${esc(r.abbr||r.n[0])}</span>`:''};
-const packNames=ex=>ls().filter(x=>R[x.role]?.pack&&x.id!==ex&&x.alive).map(x=>x.name).join(', ');
-const nmT=t=>Array.isArray(t)?t.map(i=>PL[i]?.name||'?').join(' y '):PL[t]?.name||'nadie';
+const emb=(k,sz='')=>{const r=RT(k);return r?`<span class="emb ${r.team}${sz?' '+sz:''}" aria-hidden="true">${esc(r.abbr||r.n[0])}</span>`:''};
+const packNames=ex=>ls().filter(x=>R[x.role]?.pack&&x.id!==ex&&x.alive).map(x=>x.name);
+/* Nombres de uno o dos objetivos, como lista (el mensaje los une con "y" / "and"). */
+const nmA=t=>(Array.isArray(t)?t:t?[t]:[]).map(i=>PL[i]?.name||'?');
+/* Textos del turno en el que actúa un rol (los propios, o los del turno al que se suma, como el Lobo vidente con la manada). */
+const stepTxt=(role,step)=>{const r=R[role];return RT(r&&r.night&&(r.night.step||role)===step?role:step)?.night};
+/* Selector de idioma (Español / English). */
+const langSw=(cls='')=>`<div class="lang ${cls}" role="group" aria-label="Idioma / Language">${[['es','Español'],['en','English']].map(([k,l])=>`<button type="button" data-lang="${k}" aria-pressed="${LANG===k}">${l}</button>`).join('')}</div>`;
+/* Textos fijos del HTML que no se redibujan con la pantalla. */
+function staticText(){document.getElementById('off').innerHTML=`<span>${T('Sin conexión.')}</span> ${T('Reconectando… No cierres la app.')}`}
 /* Segundos por turno nocturno (en simulación rápida, como mucho 5). */
 const turnLimit=()=>CFGR.turn?(FAST?Math.min(CFGR.turn,5):CFGR.turn):0;
 /* Crónica: cada evento se guarda en mem/log para sobrevivir a un reinicio de la mesa y se publica entero al final. */
-function log(t){if(!isHost)return;t=String(t).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u,'');const l=LOG[LOG.length-1];if(l&&l.h===LOGH&&l.t===t)return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
+/* t y LOGH son mensajes (mk): cada celular los arma en su idioma al mostrar la crónica. */
+function log(t){if(!isHost)return;const l=LOG[LOG.length-1];if(l&&JSON.stringify(l.h)===JSON.stringify(LOGH)&&JSON.stringify(l.t)===JSON.stringify(t))return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
 
 /* ---------- Pantalla encendida y audio (mesa) ---------- */
 let wl=null;
@@ -475,25 +474,26 @@ document.addEventListener('visibilitychange',()=>{if(isHost&&code&&document.visi
 const unlockAudio=()=>{AMB.init();try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}};
 
 /* ---------- Voz del narrador ---------- */
+/* Cada idioma recuerda su propia voz elegida. */
 let VOICES=[],VP=null,sayId=0;
-try{VP=localStorage.getItem('aw-voz')}catch(e){}
+const vKey=()=>LANG==='en'?'aw-voz-en':'aw-voz';
 const isNat=v=>!!v&&/natural|neural|online/i.test(v.name);
 const vScore=v=>{
   const n=v.name,l=v.lang.toLowerCase().replace('_','-');let s=0;
   if(isNat(v))s+=100;else if(/premium|enhanced|siri|mejorada/i.test(n))s+=70;else if(/google/i.test(n))s+=60;
-  if(l==='es-py')s+=12;else if(/^es-(mx|us|419|ar|co|cl|uy)/.test(l))s+=8;else if(l==='es-es')s+=4;
+  s+=voiceLangScore(l);
   if(!v.localService)s+=2;
   return s;
 };
-const loadV=()=>{VOICES=window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang)):[]};
+const loadV=()=>{try{VP=localStorage.getItem(vKey())}catch(e){VP=null}VOICES=window.speechSynthesis?speechSynthesis.getVoices().filter(v=>voiceLangOk(v.lang)):[]};
 const curV=()=>VOICES.find(v=>v.name===VP)||[...VOICES].sort((a,b)=>vScore(b)-vScore(a))[0];
 if(window.speechSynthesis){loadV();speechSynthesis.onvoiceschanged=()=>{loadV();refreshVoiceUI()}}
 function refreshVoiceUI(){
   const sel=document.getElementById('vs');if(!sel)return;
   const list=[...VOICES].sort((a,b)=>vScore(b)-vScore(a)),cur=curV();
-  sel.innerHTML=list.map(v=>`<option value="${esc(v.name)}"${cur&&v.name===cur.name?' selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')||'<option>No hay voces en español en este dispositivo</option>';
+  sel.innerHTML=list.map(v=>`<option value="${esc(v.name)}"${cur&&v.name===cur.name?' selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')||`<option>${T(LANG==='en'?'No hay voces en inglés en este dispositivo':'No hay voces en español en este dispositivo')}</option>`;
   const h=document.getElementById('vh');
-  if(h)h.textContent=isNat(cur)?'Voz neural detectada: suena natural.':'Esta voz es del sistema y puede sonar robótica. Para la más natural, usá Microsoft Edge en una computadora: trae voces neurales gratuitas, incluso en español de Paraguay.';
+  if(h)h.textContent=isNat(cur)?T('Voz neural detectada: suena natural.'):T('Esta voz es del sistema y puede sonar robótica. Para la más natural, usá Microsoft Edge en una computadora: trae voces neurales gratuitas, incluso en español de Paraguay.');
 }
 /* Habla el texto de corrido, como un narrador: la voz hace sola las pausas naturales de cada punto y coma.
    Solo se parte en trozos de hasta ~200 caracteres (uniendo oraciones enteras) porque algunos navegadores cortan
@@ -506,8 +506,9 @@ const chunks=t=>{
   }
   if(c)out.push(c);return out;
 };
-function say(t){
-  const my=++sayId;
+/* Acepta texto o mensajes de la mesa (se arman en el idioma de este dispositivo). */
+function say(x){
+  const t=M(x).trim(),my=++sayId;
   if(FAST){try{speechSynthesis.cancel()}catch(e){}return sleep(200+t.length*4)}
   return new Promise(res=>{
     const ss=window.speechSynthesis;
@@ -519,7 +520,7 @@ function say(t){
     const done=()=>{if(my!==sayId||--left<=0)fin()};
     for(const p of parts){
       const u=new SpeechSynthesisUtterance(p);
-      u.lang=v?v.lang:'es-ES';if(v)u.voice=v;
+      u.lang=v?v.lang:(LANG==='en'?'en-US':'es-ES');if(v)u.voice=v;
       u.rate=isNat(v)?1.02:.96;u.pitch=isNat(v)?1:.97;
       u.onend=done;u.onerror=done;
       ss.speak(u);
@@ -545,7 +546,7 @@ function listen(){
     const ok=!!x.val();conn(ok);
     if(ok&&!isHost){onDisconnect(o).set(false);set(o,true).catch(()=>{})}
   });
-  L('/s',x=>{if(!x.exists()){if(!isHost)leave('La mesa cerró la sala.',true);return}S=x.val();draw();ping()});
+  L('/s',x=>{if(!x.exists()){if(!isHost)leave(T('La mesa cerró la sala.'),true);return}S=x.val();draw();ping()});
   L('/players',x=>{PL=x.val()||{};plLoaded=true;draw();ping()});
   /* Votos secretos: cada voto va a ballots/{uid} con el "at" de la votación. Solo lo leen quien votó y la mesa;
      con la regla de votación a la vista, todos. VOTE.votes se arma acá juntando los votos de la votación actual. */
@@ -573,7 +574,7 @@ function listen(){
     VRAW=x.val();mergeVote();if(!VOTE||VOTE.status!=='voting')closeV=false;
     draw();ping();
     const k=VOTE?VOTE.status+VOTE.target+(VOTE.at||''):'';
-    if(isHost&&k!==lv){lv=k;if(VOTE&&VOTE.status==='voting')AMB.fx('votacion');if(VOTE)say(VOTE.status==='second'?`${PL[VOTE.opener]?.name} abre una votación contra ${PL[VOTE.target]?.name}. ¿Alguien la secunda?`:`Votación abierta contra ${PL[VOTE.target]?.name}. Todos voten.`)}
+    if(isHost&&k!==lv){lv=k;if(VOTE&&VOTE.status==='voting')AMB.fx('votacion');if(VOTE)say(VOTE.status==='second'?T('{o} abre una votación contra {t}. ¿Alguien la secunda?',{o:PL[VOTE.opener]?.name,t:PL[VOTE.target]?.name}):T('Votación abierta contra {t}. Todos voten.',{t:PL[VOTE.target]?.name}))}
   });
 }
 
@@ -602,8 +603,8 @@ const phase=(k,t,sub='',o={})=>`<div class="ph${o.cls?' '+o.cls:''}"><span class
 const chip=(t,c='')=>`<span class="chip ${c}">${av(t)}${esc(t)}</span>`;
 const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
 const confetti=()=>`<div class="cf">${Array.from({length:22},(_,i)=>`<i style="left:${(i*37+5)%100}%;animation-delay:${(i%7)*.5}s;background:${['#f2c867','#8f7bff','#e86f7f','#6fcf9f'][i%4]}"></i>`).join('')}</div>`;
-const rolesTable=()=>`<div class="card"><h2>Roles de la partida</h2>${ls().map(x=>{const r=R[REV[x.id]];return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':' <span class="tag">eliminado</span>'}</span><b>${r?`${emb(REV[x.id],'sm')} ${r.n}`:'…'}</b></div>`}).join('')}</div>`;
-const endMsg=()=>S.msg?`<p class="msg c">${esc(S.msg)}</p>`:'';
+const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T('eliminado')}</span>`}</span><b>${r?`${emb(REV[x.id],'sm')} ${r.n}`:'…'}</b></div>`}).join('')}</div>`;
+const endMsg=()=>S.msg?`<p class="msg c">${esc(M(S.msg))}</p>`:'';
 /* La animación de la carta corre solo en los primeros instantes tras abrirla o cerrarla; si la pantalla se redibuja después, se muestra quieta. */
 function openCard(v){
   card=v;cardAt=Date.now();clearTimeout(cardT);
@@ -616,12 +617,12 @@ function voteBars(){
   if(r.at!==resAnim){resAnim=r.at;resSeen=Date.now();setTimeout(draw,1300)}
   const tot=Math.max(1,r.yes+r.no+r.miss),an=Date.now()-resSeen<1200;
   const row=(l,v,c)=>`<span>${l}</span><div class="bar ${c}"><i style="width:${100*v/tot}%"></i></div><b>${v}</b>`;
-  return `<div class="card"><p class="eyebrow">Resultado de la votación</p><h2>Votación contra ${esc(r.t)}</h2><div class="vr${an?' an':''}">${row('A favor',r.yes,'')}${row('En contra',r.no,'no')}${r.miss?row('Sin votar',r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${r.out?`${esc(r.t)} fue eliminado`:`${esc(r.t)} se salva`}</p></div>`;
+  return `<div class="card"><p class="eyebrow">${T('Resultado de la votación')}</p><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${T(r.out?'{n} fue eliminado':'{n} se salva',{n:esc(r.t)})}</p></div>`;
 }
 /* Votación a la vista (regla opcional): nombres de quienes votaron a favor y en contra. Sin la regla, solo se ven las cantidades. */
 function voteNames(yes,no){
-  const col=(t,l,c)=>`<div><h3>${t} (${l.length})</h3><div class="chips">${l.length?l.map(n=>`<span class="chip np${c}">${esc(n)}</span>`).join(''):'<span class="sub">Nadie</span>'}</div></div>`;
-  return `<div class="vn">${col('A favor',yes,'')}${col('En contra',no,' off')}</div>`;
+  const col=(t,l,c)=>`<div><h3>${t} (${l.length})</h3><div class="chips">${l.length?l.map(n=>`<span class="chip np${c}">${esc(n)}</span>`).join(''):`<span class="sub">${T('Nadie')}</span>`}</div></div>`;
+  return `<div class="vn">${col(T('A favor'),yes,'')}${col(T('En contra'),no,' off')}</div>`;
 }
 function liveVotes(){
   if(!CFGR.openVote||!VOTE||VOTE.status!=='voting')return '';
@@ -637,35 +638,36 @@ function turnBar(){
 /* Roles en juego (cuántos de cada uno, sin decir quién los tiene). */
 function deckView(){
   const d=CFGR.deck;if(!d)return '';
-  return `<div class="card"><div class="ch"><h2>Roles en juego</h2></div>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${R[k].n}${c>1?` ×${c}`:''}</b><p class="sub">${R[k].desc} <button class="more" data-info="${k}">Ver reglas</button></p></div></div>`).join('')}</div>`;
+  return `<div class="card"><div class="ch"><h2>${T('Roles en juego')}</h2></div>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${esc(rn(k))}${c>1?` ×${c}`:''}</b><p class="sub">${esc(RT(k).desc)} <button class="more" data-info="${k}">${T('Ver reglas')}</button></p></div></div>`).join('')}</div>`;
 }
-const deckMini=()=>CFGR.deck?`<div class="card"><p class="eyebrow">Roles en juego</p><div class="deckmini">${Object.entries(CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${emb(k,'sm')} ${R[k].n}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
+const deckMini=()=>CFGR.deck?`<div class="card"><p class="eyebrow">${T('Roles en juego')}</p><div class="deckmini">${Object.entries(CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${emb(k,'sm')} ${esc(rn(k))}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
 /* Caídos: si la regla de revelar está activa, con su rol. */
 function fallen(){
   const D=ls().filter(x=>!x.alive);if(!D.length)return '';
-  return `<div class="card"><div class="ch"><h2>Eliminados</h2><span class="badge">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
+  return `<div class="card"><div class="ch"><h2>${T('Eliminados')}</h2><span class="badge">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
 }
 /* Crónica final agrupada por noche y día. */
 function chronView(){
   const L=arr(CHRON);if(!L.length)return '';
-  const g=[];L.forEach(e=>{if(!g.length||g[g.length-1].h!==e.h)g.push({h:e.h,t:[]});g[g.length-1].t.push(e.t)});
-  return `<div class="card chron"><h2>Crónica de la partida</h2>${g.map(x=>`<details open><summary>${esc(x.h)}</summary><ul>${x.t.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  /* Cada entrada es un mensaje de la mesa ({h: encabezado, t: texto}): se arma en el idioma de este celular. */
+  const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
+  return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}</li>`).join('')}</ul></details>`).join('')}</div>`;
 }
 /* Modo simulación: la mesa ve todos los roles para poder verificar lo que pasa. */
-const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>Vista de prueba</h2><span class="tag">simulación</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?' <span class="tag">bot</span>':''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${R[x.role].n}`:'—'}</b></div>`).join('')}</div>`:'';
+const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role))}`:'—'}</b></div>`).join('')}</div>`:'';
 /* Temporizador de debate: solo en la mesa, se actualiza dos veces por segundo sin redibujar la pantalla. */
 function tickTimer(){
   if(!isHost||!S||S.phase!=='day'||!S.until)return;
   const r=Math.max(0,S.until-Date.now()),el=document.getElementById('tmr');
-  if(el){const s=Math.ceil(r/1000);el.textContent=r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:'¡Tiempo!';el.parentElement.classList.toggle('low',r<30000)}
+  if(el){const s=Math.ceil(r/1000);el.textContent=r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!');el.parentElement.classList.toggle('low',r<30000)}
   if(r>0&&r<=30000&&tickSaid!==S.until){tickSaid=S.until;AMB.fx('reloj')}
-  if(!r&&timerSaid!==S.until&&!VOTE){timerSaid=S.until;say('Se terminó el tiempo de debate. Es momento de votar o de ir a dormir.')}
+  if(!r&&timerSaid!==S.until&&!VOTE){timerSaid=S.until;say(T('Se terminó el tiempo de debate. Es momento de votar o de ir a dormir.'))}
 }
 setInterval(tickTimer,500);
 /* Pantalla de muertes en la mesa: fundido a negro, nombres en grande y el narrador lo anuncia. */
 async function showDeaths(list,speech){
   const el=document.getElementById('dth');
-  el.innerHTML=`<div><p class="dt-k">${list.length>1?'Esta noche cayeron':'Esta noche cayó'}</p>${list.map((d,i)=>{let c=d.text.slice(d.name.length).trim();c=c.charAt(0).toUpperCase()+c.slice(1);return `<h1 class="dt-n" style="animation-delay:${i*1.4}s">${esc(d.name)}</h1><p class="dt-c" style="animation-delay:${i*1.4+.6}s">${esc(c)}</p>`}).join('')}</div>`;
+  el.innerHTML=`<div><p class="dt-k">${T(list.length>1?'Esta noche cayeron':'Esta noche cayó')}</p>${list.map((d,i)=>{const s=M(d.text);let c=s.startsWith(d.name)?s.slice(d.name.length).trim():s;c=c.charAt(0).toUpperCase()+c.slice(1);return `<h1 class="dt-n" style="animation-delay:${i*1.4}s">${esc(d.name)}</h1><p class="dt-c" style="animation-delay:${i*1.4+.6}s">${esc(c)}</p>`}).join('')}</div>`;
   el.hidden=false;void el.offsetWidth;el.classList.add('on');AMB.fx('muerte');
   await nap(500);await say(speech);await nap(1000);
   el.classList.remove('on');await sleep(FAST?200:950);el.hidden=true;el.innerHTML='';
@@ -673,13 +675,13 @@ async function showDeaths(list,speech){
 
 /* Hoja con las reglas completas de un rol: cómo juega y sus casos especiales. La usan la mesa y los jugadores. */
 function openRole(k){
-  const r=R[k],el=document.getElementById('sheet');if(!r)return;
+  const r=RT(k),el=document.getElementById('sheet');if(!r)return;
   el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="shT">
-    <div class="shh">${emb(k,'lg')}<div><h2 id="shT">${esc(r.n)}</h2><span class="tag">Bando: ${TEAMS[r.team]||r.team}</span></div></div>
+    <div class="shh">${emb(k,'lg')}<div><h2 id="shT">${esc(r.n)}</h2><span class="tag">${T('Bando: {t}',{t:teamName(r.team)})}</span></div></div>
     <p class="lead">${esc(r.desc)}</p>
-    <h3>Cómo juega</h3><p>${esc(r.how||r.desc)}</p>
-    ${r.cases&&r.cases.length?`<h3>Casos especiales</h3><ul>${r.cases.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
-    <button class="btn" id="shx">Entendido</button></div>`;
+    <h3>${T('Cómo juega')}</h3><p>${esc(r.how||r.desc)}</p>
+    ${r.cases&&r.cases.length?`<h3>${T('Casos especiales')}</h3><ul>${r.cases.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+    <button class="btn" id="shx">${T('Entendido')}</button></div>`;
   el.hidden=false;
   const kd=e=>{if(e.key==='Escape')close()};
   const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
@@ -690,19 +692,19 @@ function openRole(k){
 /* Cambiar el nombre en la sala de espera (por ejemplo, antes de una revancha). Va en la hoja para que no se borre al redibujar. */
 function renameSheet(){
   const el=document.getElementById('sheet'),cur=PL[me]?.name||'';
-  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="rnT"><h2 id="rnT">Cambiar mi nombre</h2><p class="sub">Así te van a ver la mesa y los demás jugadores.</p>
-    <label class="fl" for="rnI">Nuevo nombre</label><input id="rnI" maxlength="16" autocomplete="nickname" value="${esc(cur)}"><div class="err" id="rnE"></div>
-    <button class="btn" id="rnS">Guardar</button><button class="btn alt" id="rnX">Cancelar</button></div>`;
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="rnT"><h2 id="rnT">${T('Cambiar mi nombre')}</h2><p class="sub">${T('Así te van a ver la mesa y los demás jugadores.')}</p>
+    <label class="fl" for="rnI">${T('Nuevo nombre')}</label><input id="rnI" maxlength="16" autocomplete="nickname" value="${esc(cur)}"><div class="err" id="rnE"></div>
+    <button class="btn" id="rnS">${T('Guardar')}</button><button class="btn alt" id="rnX">${T('Cancelar')}</button></div>`;
   el.hidden=false;
   const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
   const kd=e=>{if(e.key==='Escape')close();if(e.key==='Enter')save()};
   const save=async()=>{
     const n=document.getElementById('rnI').value.trim(),er=document.getElementById('rnE');
-    if(!n)return er.textContent='Escribí un nombre.';
+    if(!n)return er.textContent=T('Escribí un nombre.');
     if(n===cur)return close();
-    if(S?.phase!=='lobby')return er.textContent='La partida ya empezó: el nombre se puede cambiar solo en la sala de espera.';
-    if(ls().some(x=>x.id!==me&&x.name.toLowerCase()===n.toLowerCase()))return er.textContent='Ese nombre ya está en la sala. Elegí otro.';
-    try{await set(ref(db,`rooms/${code}/players/${me}/name`),n);close()}catch(e){er.textContent='No se pudo guardar. Revisá tu conexión.'}
+    if(S?.phase!=='lobby')return er.textContent=T('La partida ya empezó: el nombre se puede cambiar solo en la sala de espera.');
+    if(ls().some(x=>x.id!==me&&x.name.toLowerCase()===n.toLowerCase()))return er.textContent=T('Ese nombre ya está en la sala. Elegí otro.');
+    try{await set(ref(db,`rooms/${code}/players/${me}/name`),n);close()}catch(e){er.textContent=T('No se pudo guardar. Revisá tu conexión.')}
   };
   document.addEventListener('keydown',kd);el.onclick=e=>{if(e.target===el)close()};
   on('rnS',save);on('rnX',close);const i=document.getElementById('rnI');i.focus();i.select();
@@ -714,37 +716,38 @@ const newCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floo
 function home(err=''){
   if(!err){try{err=sessionStorage.getItem('aw-msg')||'';sessionStorage.removeItem('aw-msg')}catch(e){}}
   document.body.dataset.ph='night';
-  $.innerHTML=`<div class="home"><div class="hero"><h1>Auto-Werewolf</h1>${SIM?'<p class="sub"><span class="tag">Modo simulación</span></p>':''}</div>
-  <div class="card"><h2>Unirme a una sala</h2><p class="sub">Pedile el código a quien tenga la mesa.</p>
-  <label class="fl" for="c">Código de sala</label><input id="c" class="codein" placeholder="4 letras" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
-  <label class="fl" for="n">Tu nombre</label><input id="n" placeholder="Cómo te van a llamar" maxlength="16" autocomplete="nickname">
-  <div class="err">${esc(err)}</div><button class="btn" id="jn">Entrar a la sala</button></div>
-  <div class="sep">o</div>
-  <button class="btn alt" id="mk">Crear sala en este dispositivo <small>(mesa)</small></button>
+  $.innerHTML=`<div class="home"><div class="hero"><h1>Auto-Werewolf</h1>${SIM?`<p class="sub"><span class="tag">${T('Modo simulación')}</span></p>`:''}</div>
+  ${langSw()}
+  <div class="card"><h2>${T('Unirme a una sala')}</h2><p class="sub">${T('Pedile el código a quien tenga la mesa.')}</p>
+  <label class="fl" for="c">${T('Código de sala')}</label><input id="c" class="codein" placeholder="${T('4 letras')}" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
+  <label class="fl" for="n">${T('Tu nombre')}</label><input id="n" placeholder="${T('Cómo te van a llamar')}" maxlength="16" autocomplete="nickname">
+  <div class="err">${esc(err)}</div><button class="btn" id="jn">${T('Entrar a la sala')}</button></div>
+  <div class="sep">${T('o')}</div>
+  <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button>
   <div class="center" id="insb"></div></div>`;
   on('mk',async e=>{
     e.currentTarget.disabled=true;unlockAudio();keepAwake();
     /* Si el código ya está en uso, las reglas rechazan la escritura y se prueba con otro. */
     for(let i=0;i<6&&!code;i++){const c=newCode();try{await set(ref(db,`rooms/${c}`),{host:me,createdAt:Date.now(),s:{phase:'lobby'}});code=c}catch(err){}}
-    if(!code)return home('No se pudo crear la sala. Revisá tu conexión.');
+    if(!code)return home(T('No se pudo crear la sala. Revisá tu conexión.'));
     isHost=true;sv();listen();
     set(ref(db,`roomIdx/${code}`),Date.now()).catch(()=>{}).then(sweep);
   });
   on('jn',async e=>{
     const btn=e.currentTarget,c=document.getElementById('c').value.trim().toUpperCase(),n=document.getElementById('n').value.trim();
-    if(c.length!==4||!n)return home('Escribí el código de 4 letras y tu nombre.');
+    if(c.length!==4||!n)return home(T('Escribí el código de 4 letras y tu nombre.'));
     btn.disabled=true;
     try{
       const s=await get(ref(db,`rooms/${c}/s`));
-      if(!s.exists())return home('No existe esa sala.');
+      if(!s.exists())return home(T('No existe esa sala.'));
       const ps=(await get(ref(db,`rooms/${c}/players`))).val()||{};
       if(!ps[me]){
-        if(s.val().phase!=='lobby')return home('Esa partida ya empezó. Solo se puede volver a entrar desde el mismo celular y navegador con el que se jugaba.');
-        if(Object.values(ps).some(p=>p.name.toLowerCase()===n.toLowerCase()))return home('Ese nombre ya está en la sala. Elegí otro.');
+        if(s.val().phase!=='lobby')return home(T('Esa partida ya empezó. Solo se puede volver a entrar desde el mismo celular y navegador con el que se jugaba.'));
+        if(Object.values(ps).some(p=>p.name.toLowerCase()===n.toLowerCase()))return home(T('Ese nombre ya está en la sala. Elegí otro.'));
         await set(ref(db,`rooms/${c}/players/${me}`),{name:n,alive:true,ready:false});
       }
       code=c;sv();listen();
-    }catch(err){home('No se pudo entrar a la sala. Revisá el código y tu conexión.')}
+    }catch(err){home(T('No se pudo entrar a la sala. Revisá el código y tu conexión.'))}
   });
   refreshInstall();
 }
@@ -757,7 +760,7 @@ const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function refreshInstall(){
   const el=document.getElementById('insb');if(!el)return;
-  el.innerHTML=standalone()?'':installEv?`<button class="linkb" id="ins">${ic('download')}Instalar como app</button>`:isIOS?'<p class="sub c" style="margin-top:18px;font-size:13.5px">Para instalarla como app: tocá Compartir y después “Agregar a inicio”.</p>':'';
+  el.innerHTML=standalone()?'':installEv?`<button class="linkb" id="ins">${ic('download')}${T('Instalar como app')}</button>`:isIOS?`<p class="sub c" style="margin-top:18px;font-size:13.5px">${T('Para instalarla como app: tocá Compartir y después “Agregar a inicio”.')}</p>`:'';
   on('ins',async()=>{const ev=installEv;installEv=null;refreshInstall();try{await ev.prompt()}catch(e){}});
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;refreshInstall()});
@@ -768,36 +771,36 @@ if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWo
 /* ---------- Selector de roles del lobby ----------
    Tres secciones desplegables por bando, con una tarjeta por rol (monograma, nombre, descripción corta, Agregar/Incluido y "Ver reglas"). */
 const roleGroups=()=>{const sp=specials();return [
-  {id:'aldea',t:'Aldea',ks:sp.filter(k=>R[k].team==='aldea'&&!R[k].lobbyGroup)},
-  {id:'lobos',t:'Lobos',ks:sp.filter(k=>R[k].team==='lobos')},
-  {id:'solo',t:'Bando propio o variable',ks:sp.filter(k=>R[k].team==='solo'||R[k].team==='neutral'||R[k].lobbyGroup==='variable')}]};
+  {id:'aldea',t:T('Aldea'),ks:sp.filter(k=>R[k].team==='aldea'&&!R[k].lobbyGroup)},
+  {id:'lobos',t:T('Lobos'),ks:sp.filter(k=>R[k].team==='lobos')},
+  {id:'solo',t:T('Bando propio o variable'),ks:sp.filter(k=>R[k].team==='solo'||R[k].team==='neutral'||R[k].lobbyGroup==='variable')}]};
 const openGroups={aldea:true};
 function roleCard(k){
-  const r=R[k],c=CFG.roles[k]||0,mx=maxCopies(k);
+  const r=RT(k),c=CFG.roles[k]||0,mx=maxCopies(k);
   return `<div class="rc${c?' on':''}" data-r="${k}">${emb(k)}<div class="rb"><b>${esc(r.n)}</b><p>${esc(r.desc)}</p>
-    <div class="rf">${mx>1?`<span class="step sm"><button data-dec="${k}" aria-label="Quitar una copia de ${esc(r.n)}">−</button><b>${c}</b><button data-inc="${k}" aria-label="Sumar una copia de ${esc(r.n)}">+</button></span>`
-      :`<button class="tog" aria-pressed="${c?'true':'false'}" aria-label="${esc(r.n)}: ${c?'incluido':'agregar'}">${c?'Incluido':'Agregar'}</button>`}
-    <button class="more" data-info="${k}">Ver reglas</button></div></div></div>`;
+    <div class="rf">${mx>1?`<span class="step sm"><button data-dec="${k}" aria-label="${T('Quitar una copia de {n}',{n:esc(r.n)})}">−</button><b>${c}</b><button data-inc="${k}" aria-label="${T('Sumar una copia de {n}',{n:esc(r.n)})}">+</button></span>`
+      :`<button class="tog" aria-pressed="${c?'true':'false'}" aria-label="${esc(r.n)}: ${T(c?'incluido':'agregar')}">${T(c?'Incluido':'Agregar')}</button>`}
+    <button class="more" data-info="${k}">${T('Ver reglas')}</button></div></div></div>`;
 }
 function rolesPicker(){
-  return `<div class="card" id="rp"><div class="rphead"><h2>Roles</h2><p class="sub" id="rsum"></p></div>
+  return `<div class="card" id="rp"><div class="rphead"><h2>${T('Roles')}</h2><p class="sub" id="rsum"></p></div>
   ${roleGroups().map(g=>`<details class="rsec" data-g="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
-    ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>Lobos comunes</b><p>${esc(R.lobo.desc)} <button class="more" data-info="lobo">Ver reglas</button></p></div><span class="step"><button id="wm" aria-label="Un lobo menos">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="Un lobo más">+</button></span></div>`:''}
+    ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>${T('Lobos comunes')}</b><p>${esc(RT('lobo').desc)} <button class="more" data-info="lobo">${T('Ver reglas')}</button></p></div><span class="step"><button id="wm" aria-label="${T('Un lobo menos')}">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="${T('Un lobo más')}">+</button></span></div>`:''}
     <div class="rgrid">${g.ks.map(roleCard).join('')}</div></details>`).join('')}
-  <p class="sub">Los lugares que sobran se completan con <button class="more" data-info="aldeano">Aldeanos</button>.</p></div>`;
+  <p class="sub">${T('Los lugares que sobran se completan con')} <button class="more" data-info="aldeano">${T('Aldeanos')}</button>.</p></div>`;
 }
 /* Actualiza tarjetas, contadores y el resumen del mazo sin redibujar el lobby. */
 function refreshRoles(){
   const rp=document.getElementById('rp');if(!rp)return;
   rp.querySelectorAll('.rc').forEach(el=>{
     const k=el.dataset.r,n=CFG.roles[k]||0;el.classList.toggle('on',n>0);
-    const t=el.querySelector('.tog');if(t){t.textContent=n?'Incluido':'Agregar';t.setAttribute('aria-pressed',n?'true':'false');t.setAttribute('aria-label',`${R[k].n}: ${n?'incluido':'agregar'}`)}
+    const t=el.querySelector('.tog');if(t){t.textContent=T(n?'Incluido':'Agregar');t.setAttribute('aria-pressed',n?'true':'false');t.setAttribute('aria-label',`${rn(k)}: ${T(n?'incluido':'agregar')}`)}
     const sb=el.querySelector('.step b');if(sb)sb.textContent=n;
   });
-  roleGroups().forEach(g=>{const n=g.ks.reduce((s,k)=>s+(CFG.roles[k]||0),0)+(g.id==='lobos'?CFG.wolves:0),el=rp.querySelector(`[data-gc="${g.id}"]`);if(el)el.textContent=n?`${n} elegido${n>1?'s':''}`:''});
+  roleGroups().forEach(g=>{const n=g.ks.reduce((s,k)=>s+(CFG.roles[k]||0),0)+(g.id==='lobos'?CFG.wolves:0),el=rp.querySelector(`[data-gc="${g.id}"]`);if(el)el.textContent=n?T(n>1?'{n} elegidos':'{n} elegido',{n}):''});
   const wv=document.getElementById('wv');if(wv)wv.textContent=CFG.wolves;
-  const n=ls().length,sp=spList(),lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-CFG.wolves-sp.length),err=checkSetup(n,CFG.wolves,sp),s=document.getElementById('rsum');
-  if(s)s.innerHTML=`Con ${n} jugador${n===1?'':'es'}: <b>${lw}</b> del bando lobo, <b>${sp.length}</b> rol${sp.length===1?'':'es'} especial${sp.length===1?'':'es'} y <b>${ald}</b> aldeano${ald===1?'':'s'}.${err?` <span class="err">${esc(err)}</span>`:''}`;
+  const n=ls().length,sp=spList(),lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-CFG.wolves-sp.length),err=setupText(setupIssue(n,CFG.wolves,sp)),s=document.getElementById('rsum');
+  if(s)s.innerHTML=`${rolesSummary(n,lw,sp.length,ald)}${err?` <span class="err">${esc(err)}</span>`:''}`;
 }
 function bindRoles(){
   const rp=document.getElementById('rp');if(!rp)return;
@@ -812,7 +815,7 @@ function bindRoles(){
   rp.querySelectorAll('.rsec').forEach(d=>d.addEventListener('toggle',()=>{openGroups[d.dataset.g]=d.open}));
   refreshRoles();
 }
-const stepper=(id,label,val,hint='')=>`<div class="set"><span class="ot"><b>${label}</b>${hint?`<small>${hint}</small>`:''}</span><span class="step"><button id="${id}m" aria-label="Menos">−</button><b id="${id}v">${val}</b><button id="${id}p" aria-label="Más">+</button></span></div>`;
+const stepper=(id,label,val,hint='')=>`<div class="set"><span class="ot"><b>${label}</b>${hint?`<small>${hint}</small>`:''}</span><span class="step"><button id="${id}m" aria-label="${T('Menos')}">−</button><b id="${id}v">${val}</b><button id="${id}p" aria-label="${T('Más')}">+</button></span></div>`;
 /* Opción con interruptor: el <input> conserva su id, así que los onchange no cambian. */
 const opt=(id,on,t,d='')=>`<label class="opt"><span class="ot"><b>${t}</b>${d?`<small>${d}</small>`:''}</span><input type="checkbox" id="${id}" ${on?'checked':''}><i class="sw" aria-hidden="true"></i></label>`;
 function drawHost(){
@@ -820,24 +823,25 @@ function drawHost(){
   if(p==='lobby'){
     if(!document.getElementById('pl')){
       $.innerHTML=`<div class="cols lt"><div>
-      <div class="card joincard"><p class="eyebrow">Código de la sala</p>${tiles(code)}<p class="sub">Cada jugador entra desde su celular con este código.</p></div>
-      <div class="card"><div class="ch"><h2>Jugadores</h2><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
-      ${SIM?`<div class="card sim"><div class="ch"><h2>Simulación</h2><span class="tag">prueba</span></div><p class="sub">Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.</p>
-        <div class="grid"><button id="b1">Agregar 1 bot</button><button id="b5">Agregar 5 bots</button></div>
-        <div style="margin-top:12px">${opt('fa',FAST,'Narración rápida','Sin voz y con pausas mínimas.')}${opt('au',AUTO,'Autojuego','Los bots votan y la mesa pasa a la noche sola.')}</div></div>`:''}
-      <div class="card"><h2>Narrador</h2><label class="fl" for="vs">Voz</label><select id="vs"></select><p class="sub" id="vh" style="font-size:13px"></p><button class="btn alt" id="vt" style="margin-top:8px">${ic('vol')}Probar voz</button></div>
+      <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(code)}<p class="sub">${T('Cada jugador entra desde su celular con este código.')}</p></div>
+      <div class="card"><div class="ch"><h2>${T('Jugadores')}</h2><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
+      ${SIM?`<div class="card sim"><div class="ch"><h2>${T('Simulación')}</h2><span class="tag">${T('prueba')}</span></div><p class="sub">${T('Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.')}</p>
+        <div class="grid"><button id="b1">${T('Agregar 1 bot')}</button><button id="b5">${T('Agregar 5 bots')}</button></div>
+        <div style="margin-top:12px">${opt('fa',FAST,T('Narración rápida'),T('Sin voz y con pausas mínimas.'))}${opt('au',AUTO,T('Autojuego'),T('Los bots votan y la mesa pasa a la noche sola.'))}</div></div>`:''}
+      <div class="card"><h2>${T('Narrador')}</h2><label class="fl">${T('Idioma')}</label>${langSw('l')}<p class="sub" style="font-size:13px">${T('La mesa narra en el idioma elegido en este dispositivo. Cada jugador puede elegir el suyo en su celular.')}</p>
+        <label class="fl" for="vs">${T('Voz')}</label><select id="vs"></select><p class="sub" id="vh" style="font-size:13px"></p><button class="btn alt" id="vt" style="margin-top:8px">${ic('vol')}${T('Probar voz')}</button></div>
       </div><div>
-      <div class="card"><h2>Reglas de la partida</h2><div style="margin-top:6px">
-        ${opt('dr',CFG.docNoRepeat,'El Doctor no repite objetivo','No puede proteger a la misma persona dos noches seguidas.')}
-        ${opt('rv',CFG.reveal,'Revelar el rol de cada eliminado','Al morir, todos ven qué carta tenía.')}
-        ${opt('ov2',CFG.openVote,'Votación a la vista','Se ve en vivo quién vota a favor y quién en contra.')}
-        ${stepper('u','Tiempo por turno nocturno',CFG.turn?CFG.turn+' s':'Sin límite','Si alguien no actúa a tiempo, su turno se omite.')}
-        ${opt('tm',CFG.timer,'Temporizador de debate','Avisa cuando se acaba el tiempo; no corta el debate.')}
-        ${stepper('tm','Minutos por día',CFG.tmin)}
+      <div class="card"><h2>${T('Reglas de la partida')}</h2><div style="margin-top:6px">
+        ${opt('dr',CFG.docNoRepeat,T('El Doctor no repite objetivo'),T('No puede proteger a la misma persona dos noches seguidas.'))}
+        ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
+        ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
+        ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
+        ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
+        ${stepper('tm',T('Minutos por día'),CFG.tmin)}
       </div></div>
       ${rolesPicker()}
       </div></div>
-      <div class="startbar"><div class="in"><div class="err" id="er"></div><button class="btn" id="go">Iniciar partida</button></div></div>`;
+      <div class="startbar"><div class="in"><div class="err" id="er"></div><button class="btn" id="go">${T('Iniciar partida')}</button></div></div>`;
       bindRoles();
       document.getElementById('dr').onchange=ev=>CFG.docNoRepeat=ev.target.checked;
       document.getElementById('rv').onchange=ev=>CFG.reveal=ev.target.checked;
@@ -845,10 +849,10 @@ function drawHost(){
       document.getElementById('tm').onchange=ev=>CFG.timer=ev.target.checked;
       const setW=v=>{CFG.wolves=Math.max(1,v);refreshRoles()};
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
-      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));document.getElementById('uv').textContent=CFG.turn?CFG.turn+' s':'Sin límite'};
+      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
-      const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));document.getElementById('tmv').textContent=CFG.tmin+' min'};
-      document.getElementById('tmv').textContent=CFG.tmin+' min';
+      const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
+      document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin});
       on('tmm',()=>setT(CFG.tmin-1));on('tmp',()=>setT(CFG.tmin+1));
       if(SIM){
         on('b1',()=>addBots(1));on('b5',()=>addBots(5));
@@ -856,125 +860,125 @@ function drawHost(){
         document.getElementById('au').onchange=ev=>AUTO=ev.target.checked;
       }
       refreshVoiceUI();
-      document.getElementById('vs').onchange=ev=>{VP=ev.target.value;try{localStorage.setItem('aw-voz',VP)}catch(err){}refreshVoiceUI()};
-      on('vt',()=>{AMB.init();const f=FAST;FAST=false;say(pick(LINES.night));FAST=f});
+      document.getElementById('vs').onchange=ev=>{VP=ev.target.value;try{localStorage.setItem(vKey(),VP)}catch(err){}refreshVoiceUI()};
+      on('vt',()=>{AMB.init();const f=FAST;FAST=false;say(pick(lines().night));FAST=f});
       on('go',e=>{
-        const err=checkSetup(ls().length,CFG.wolves,spList());
+        const err=setupText(setupIssue(ls().length,CFG.wolves,spList()));
         if(err)return document.getElementById('er').textContent=err;
         e.currentTarget.disabled=true;unlockAudio();keepAwake();
         startGame();
       });
     }
     const plEl=document.getElementById('pl');
-    plEl.innerHTML=ls().map(x=>`<span class="chip ${x.online===false?'off':''}">${av(x.name)}${esc(x.name)}${x.bot?' <span class="tag">bot</span>':''}<button class="x" data-k="${x.id}" aria-label="Sacar a ${esc(x.name)}">${ic('x')}</button></span>`).join('')||'<span class="sub">Todavía no entró nadie. Compartí el código.</span>';
-    plEl.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const id=b.dataset.k;if(PL[id]?.bot||confirm(`¿Sacar a ${PL[id]?.name} de la sala?`))put(`players/${id}`,null)});
+    plEl.innerHTML=ls().map(x=>`<span class="chip ${x.online===false?'off':''}">${av(x.name)}${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}<button class="x" data-k="${x.id}" aria-label="${T('Sacar a {n}',{n:esc(x.name)})}">${ic('x')}</button></span>`).join('')||`<span class="sub">${T('Todavía no entró nadie. Compartí el código.')}</span>`;
+    plEl.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const id=b.dataset.k;if(PL[id]?.bot||confirm(T('¿Sacar a {n} de la sala?',{n:PL[id]?.name})))put(`players/${id}`,null)});
     document.getElementById('cnt').textContent=ls().length;
     refreshRoles();
     return;
   }
   if(p==='roles'){
     const r=ls().filter(x=>x.ready).length,n=ls().length;
-    $.innerHTML=`${phase('cards','Repartiendo roles','<p class="sub">Cada jugador mira su carta en su celular y confirma.</p>',{br:1})}<div class="card"><div class="ch"><h2>Listos</h2><span class="badge">${r} de ${n}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div></div>${deckMini()}${simView()}`;return;
+    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div></div>${deckMini()}${simView()}`;return;
   }
   if(p==='night'){
     const off=alive().filter(x=>x.online===false).map(x=>x.name);
-    $.innerHTML=`${phase('moon',`Noche ${S.n||''}`,`<p class="msg">${esc(S.msg)}</p>`,{br:1})}${turnBar()}${off.length?`<div class="card"><div class="ch"><h2>${ic('wifi')} Sin conexión</h2></div><p class="sub">${esc(off.join(', '))}. ${CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.'}</p></div>`:''}${S.step||S.hunt?'<div class="center"><button class="btn alt" id="sk" style="width:auto;min-width:220px">Saltar este turno</button></div>':''}${simView()}`;
+    $.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),`<p class="msg">${esc(M(S.msg))}</p>`,{br:1})}${turnBar()}${off.length?`<div class="card"><div class="ch"><h2>${ic('wifi')} ${T('Sin conexión')}</h2></div><p class="sub">${esc(off.join(', '))}. ${T(CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.')}</p></div>`:''}${S.step||S.hunt?`<div class="center"><button class="btn alt" id="sk" style="width:auto;min-width:220px">${T('Saltar este turno')}</button></div>`:''}${simView()}`;
     on('sk',()=>{skip=true;ping()});return;
   }
   if(p==='day'){
     const A=alive(),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
     const off=A.filter(x=>x.online===false).length;
-    $.innerHTML=`${phase('sun',`Día ${S.n||''}`,`<p class="msg">${esc(S.msg)}</p>`)}
+    $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),`<p class="msg">${esc(M(S.msg))}</p>`)}
     <div class="cols"><div>
-    ${S.until?'<div class="card tmr"><span><p class="eyebrow" style="margin:0">Tiempo de debate</p></span><b id="tmr"></b></div>':''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${VOTE.status==='second'?'Pedido de votación':'Votación en curso'}</p><h2>Votación contra ${nm(VOTE.target)}</h2><p class="sub">Abierta por ${nm(VOTE.opener)}. ${VOTE.status==='second'?'Esperando quién la secunde.':`Votos: ${nv} de ${A.length}.${off?` Sin conexión: ${off} (no se los espera).`:''}`}</p>${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">Cerrar votación con los votos actuales</button>`:'<button class="btn alt" id="cx">Cancelar votación</button>'}</div>`:''}
+    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>`:''}
+    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2><p class="sub">${T('Abierta por {n}.',{n:nm(VOTE.opener)})} ${VOTE.status==='second'?T('Esperando quién la secunde.'):`${T('Votos: {a} de {b}.',{a:nv,b:A.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}`}</p>${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
-    ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">Saltar disparo</button>`:''}<button class="btn" id="zz" ${VOTE?'disabled':''}>${ic('moon')}Ir a dormir</button>
+    ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}<button class="btn" id="zz" ${VOTE?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button>
     </div><div>
-    <div class="card"><div class="ch"><h2>Siguen en pie</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
+    <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}
-    ${S.sus?`<div class="card"><h2>Sospechas de la noche</h2><p class="sub">Lo que marcó el pueblo con los ojos cerrados: ${esc(S.sus)}</p></div>`:''}
+    ${S.sus?`<div class="card"><h2>${T('Sospechas de la noche')}</h2><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}${simView()}
     </div></div>`;
     on('sk',()=>{skip=true;ping()});on('zz',()=>{goSleep=true;ping()});
-    on('cl',()=>{if(confirm('¿Cerrar la votación? Quien no votó cuenta como no a favor.')){closeV=true;ping()}});
+    on('cl',()=>{if(confirm(T('¿Cerrar la votación? Quien no votó cuenta como no a favor.'))){closeV=true;ping()}});
     on('cx',()=>{put('vote',null);put('ballots',null)});
     tickTimer();
     return;
   }
   if(p==='end'){
-    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">Revancha <small>(mismos jugadores)</small></button></div><div>${chronView()}</div></div>`;
+    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button></div><div>${chronView()}</div></div>`;
     on('rm',e=>{e.currentTarget.disabled=true;rematch()});
-    on('nw',()=>{if(confirm('¿Cerrar la sala para todos los jugadores?'))leave()});
+    on('nw',()=>{if(confirm(T('¿Cerrar la sala para todos los jugadores?')))leave()});
   }
 }
 
 /* ---------- Pantalla del jugador ---------- */
 function drawPlayer(){
   const p=P(me);
-  if(!p){if(plLoaded&&S.phase==='lobby')leave('La mesa te sacó de la sala.',true);return}
-  const A=alive(),ph=S.phase,rl=R[p.role]||{n:'',desc:'',ic:''};
-  const deckBtn=CFGR.deck?`<div class="center"><button class="linkb" id="dk">${ic('cards')}${showDeck?'Ocultar roles en juego':'Ver roles en juego'}</button></div>${showDeck?deckView():''}`:'';
+  if(!p){if(plLoaded&&S.phase==='lobby')leave(T('La mesa te sacó de la sala.'),true);return}
+  const A=alive(),ph=S.phase,rl=RT(p.role)||{n:'',desc:'',ic:''};
+  const deckBtn=CFGR.deck?`<div class="center"><button class="linkb" id="dk">${ic('cards')}${T(showDeck?'Ocultar roles en juego':'Ver roles en juego')}</button></div>${showDeck?deckView():''}`:'';
   const show=h=>{$.innerHTML=h;on('nt',()=>set(ref(db,`rooms/${code}/secret/${me}/note`),null));on('oc',()=>openCard(true));on('cc',()=>openCard(false));on('dk',()=>{showDeck=!showDeck;draw()});bindInfo()};
   /* Vínculos (amantes y los que se sumen): cada tipo se describe en LINKS de engine.js. */
   /* Un vínculo recién creado no se muestra hasta el amanecer: así nadie tiene que abrir los ojos de noche. */
   const fresh=t=>S.phase==='night'&&(p.linksAt||{})[t]===S.n;
-  const linkCard=()=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&!fresh(t)).map(([t,o])=>{const L=LINKS[t],r=R[(p.linkRoles||{})[t]];return `<div class="note">${t==='love'?`Cupido te flechó: estás enamorado de <b>${nm(o)}</b>.`:`Tu ${L.n} es <b>${nm(o)}</b>.`}${L.showRole&&r?` Su rol: <b>${r.n}</b>.`:''}</div>`}).join('');
+  const linkCard=()=>Object.entries(p.links||{}).filter(([t,o])=>LINKS[t]&&PL[o]&&!fresh(t)).map(([t,o])=>{const L=LINKS[t],r=(p.linkRoles||{})[t];return `<div class="note">${t==='love'?T('Cupido te flechó: estás enamorado de <b>{n}</b>.',{n:nm(o)}):T('Tu {l} es <b>{n}</b>.',{l:esc(linkName(t)),n:nm(o)})}${L.showRole&&R[r]?' '+T('Su rol: <b>{r}</b>.',{r:esc(rn(r))}):''}</div>`}).join('');
   const lovCard=linkCard();
   const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
   const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
   /* La carta es lo único que muestra datos del rol: se abre a pedido y se oculta sola. */
-  const backIn='<b class="mk">AW</b><span>Mi carta</span><small>Tocala para verla. Se oculta sola.</small>';
+  const backIn=`<b class="mk">AW</b><span>${T('Mi carta')}</span><small>${T('Tocala para verla. Se oculta sola.')}</small>`;
   const backFace=b=>b?`<button class="cardbtn" id="oc">${backIn}</button>`:`<div class="cardbtn face fr">${backIn}</div>`;
-  const facts=[mates.length?`<p>Tus compañeros: <b>${esc(mates.join(', '))}</b></p>`:'',kin.length?`<p>Comparten tu rol: <b>${esc(kin.join(', '))}</b></p>`:'',wolvesKnown.length?`<p>Los lobos son: <b>${esc(wolvesKnown.join(', '))}</b></p>`:'',rl.night&&rl.night.effect==='witch'?`<p>Poción de vida: <b>${(p.spent||{}).heal?'usada':'disponible'}</b> · Poción de muerte: <b>${(p.spent||{}).kill?'usada':'disponible'}</b></p>`:''].join('');
-  const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">Tu rol</p><h2>${rl.n}</h2><p>${rl.desc}</p><button class="more" data-info="${p.role}">Ver reglas completas</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(p.note)}</div><button class="btn alt" id="nt">Entendido</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">Ocultar carta</button></div>`;
+  const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
+  const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">${T('Tu rol')}</p><h2>${esc(rl.n)}</h2><p>${esc(rl.desc)}</p><button class="more" data-info="${p.role}">${T('Ver reglas completas')}</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(M(p.note))}</div><button class="btn alt" id="nt">${T('Entendido')}</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">${T('Ocultar carta')}</button></div>`;
   /* Abierta: dorso y rol apilados, girados para mostrar el rol. Cerrándose: el mismo par gira de vuelta. Cerrada: solo el dorso. */
   const cardView=x=>{
     const anim=Date.now()-cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
     return card?`<div class="flip open${anim?' go':''}">${both}</div>`:anim&&cardAt?`<div class="flip back">${both}</div>`:backFace(true);
   };
-  if(ph==='lobby'){const L=ls();show(`${phase('users',`Hola, ${esc(p.name)}`,'<p class="sub">Ya estás en la sala. La partida empieza cuando la mesa la inicie.</p>',{br:1})}<div class="card"><div class="ch"><h2>En la sala</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">Cambiar mi nombre</button></div>`);on('rn',renameSheet);return}
+  if(ph==='lobby'){const L=ls();show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div>`);on('rn',renameSheet);return}
   if(ph==='end'){show(`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}${rolesTable()}${chronView()}`);return}
   if(ph==='roles'){
-    show(`${phase('cards','Tu carta','<p class="sub">Mirala sin que nadie vea tu pantalla.</p>')}${cardView()}${p.ready?'<p class="sub c" style="margin-top:16px">Listo. Esperando a los demás…</p>':'<button class="btn" id="ok">Ya vi mi rol</button>'}${deckBtn}`);
+    show(`${phase('cards',T('Tu carta'),`<p class="sub">${T('Mirala sin que nadie vea tu pantalla.')}</p>`)}${cardView()}${p.ready?`<p class="sub c" style="margin-top:16px">${T('Listo. Esperando a los demás…')}</p>`:`<button class="btn" id="ok">${T('Ya vi mi rol')}</button>`}${deckBtn}`);
     on('ok',()=>{card=false;set(ref(db,`rooms/${code}/players/${me}/ready`),true)});return;
   }
   if(!p.alive){
     if(p.shoot&&!p.shootT){
-      show(`${phase('target','Fuiste eliminado','<p class="sub">Elegí a quién llevarte con vos.</p>')}${turnBar()}<div class="grid">${A.map(x=>`<button data-s="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>`);
+      show(`${phase('target',T('Fuiste eliminado'),`<p class="sub">${T('Elegí a quién llevarte con vos.')}</p>`)}${turnBar()}<div class="grid">${A.map(x=>`<button data-s="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>`);
       $.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/players/${me}/shootT`),b.dataset.s));return;
     }
-    show(`${phase('eyeoff','Estás eliminado','<p class="sub">Seguí la partida en silencio, sin dar pistas.</p>')}${deckBtn}`);return;
+    show(`${phase('eyeoff',T('Estás eliminado'),`<p class="sub">${T('Seguí la partida en silencio, sin dar pistas.')}</p>`)}${deckBtn}`);return;
   }
   if(ph==='night'){
     /* Mientras se llama a un turno, TODOS los vivos ven una grilla con el mismo aspecto: quien tiene el rol actúa de verdad
        y el resto marca a quién sospecha. Así el gesto de tocar el celular no delata a nadie. */
     const step=!!S.step;
     /* Configuración con la que actúa en este turno (la propia, o la de la manada si se suma a ella). */
-    const nc=step?stepCfg(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
+    const nc=step?stepCfg(p.role,S.step):null,ncx=step?stepTxt(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
     const mine=!!nc&&!(nc.once&&p.used)&&!exhausted(nc,spent),done=ACT[me]&&ACT[me].key===S.key;
     const fake=step&&!mine&&!(SUS[me]||{})[S.key];
-    const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon','Es de noche',`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${x.id===hl?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
+    const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${x.id===hl?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
     if(mine&&(grp||!done)){
-      let sub=nc.ask,opts=nc.options?nc.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
+      let sub=esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
       /* Bruja: ve a la víctima de los lobos y elige una poción (o ninguna). */
       if(nc.effect==='witch'){
         const v=p.victim;
-        sub=(v&&PL[v]?`Esta noche los lobos atacaron a <b>${nm(v)}</b>.`:'Esta noche los lobos no atacaron a nadie.')+(spent.kill?'':' Tocá un nombre para usar la poción de muerte.');
+        sub=(v&&PL[v]?T('Esta noche los lobos atacaron a <b>{n}</b>.',{n:nm(v)}):T('Esta noche los lobos no atacaron a nadie.'))+(spent.kill?'':T(' Tocá un nombre para usar la poción de muerte.'));
         if(spent.kill)opts=[];
-        if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">Usar la poción de vida en ${nm(v)}</button>`;
-        extra+='<button class="btn alt" id="no">No usar pociones</button>';
+        if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">${T('Usar la poción de vida en {n}',{n:nm(v)})}</button>`;
+        extra+=`<button class="btn alt" id="no">${T('No usar pociones')}</button>`;
       }
-      if(CFGR.docNoRepeat&&p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=` Esta noche no podés repetir a ${nm(p.last)}.`;
-      if(nc.pick===2){opts=opts.filter(x=>x.id!==sel[0]);if(sel.length)sub+=` Primero: <b>${nm(sel[0])}</b>.`}
+      if(CFGR.docNoRepeat&&p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=T(' Esta noche no podés repetir a {n}.',{n:nm(p.last)});
+      if(nc.pick===2){opts=opts.filter(x=>x.id!==sel[0]);if(sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(sel[0])})}
       /* La manada ve en vivo el voto de cada integrante y puede cambiar el suyo hasta coincidir. */
       if(grp&&(p.mates||[]).length){
         const pk=Object.entries(PACK).filter(([id,v])=>v&&v.key===S.key&&PL[id]);
-        extra+=`<div class="card"><h2>Votos de la manada</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?'Vos':nm(id)}</span><b>${nm(v.t)}</b></div>`).join(''):'<p class="sub">Todavía nadie eligió.</p>'}<p class="sub">Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.</p></div>`;
+        extra+=`<div class="card"><h2>${T('Votos de la manada')}</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?T('Vos'):nm(id)}</span><b>${nm(v.t)}</b></div>`).join(''):`<p class="sub">${T('Todavía nadie eligió.')}</p>`}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
       }
-      if(nc.optional)extra+='<button class="btn" id="no">No hacer nada</button>';
-      else if(!opts.length&&nc.effect!=='witch'){sub+=' No hay a quién elegir esta noche.';extra+='<button class="btn" id="no">Continuar</button>'}
+      if(nc.optional)extra+=`<button class="btn" id="no">${T('No hacer nada')}</button>`;
+      else if(!opts.length&&nc.effect!=='witch'){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
       grid(sub,opts,extra,grp&&done?ACT[me].t:null);
       const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
@@ -987,37 +991,37 @@ function drawPlayer(){
       return;
     }
     if(fake){
-      grid('Tocá a quien sospechás. Nadie más lo ve.',A.filter(x=>x.id!==me));
+      grid(T('Tocá a quien sospechás. Nadie más lo ve.'),A.filter(x=>x.id!==me));
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/sus/${me}/${S.key}`),b.dataset.t));
       return;
     }
-    show(`${phase('moon','Es de noche',`<p class="sub">${step?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.'}</p>`,{br:1})}${p.info?`<div class="card"><p class="eyebrow">Resultado</p>${esc(p.info)}</div>`:''}`);
+    show(`${phase('moon',T('Es de noche'),`<p class="sub">${T(step?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.')}</p>`,{br:1})}${p.info?`<div class="card"><p class="eyebrow">${T('Resultado')}</p>${esc(M(p.info))}</div>`:''}`);
     return;
   }
   if(ph==='day'){
-    let h=`${phase('sun',`Día ${S.n||''}`,`<p class="msg">${esc(S.msg)}</p>`)}`;
-    if(!VOTE&&!picking)h+='<button class="btn" id="ov">Abrir votación</button>';
-    if(!VOTE&&picking)h+=`<div class="card"><h2>¿Contra quién abrís la votación?</h2><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">Cancelar</button></div>`;
+    let h=`${phase('sun',T('Día {n}',{n:S.n||''}),`<p class="msg">${esc(M(S.msg))}</p>`)}`;
+    if(!VOTE&&!picking)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button>`;
+    if(!VOTE&&picking)h+=`<div class="card"><h2>${T('¿Contra quién abrís la votación?')}</h2><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">${T('Cancelar')}</button></div>`;
     if(VOTE){
-      h+=`<div class="card"><p class="eyebrow">${VOTE.status==='second'?'Pedido de votación':'Votación en curso'}</p><h2>Votación contra ${nm(VOTE.target)}</h2><p class="sub">Abierta por ${nm(VOTE.opener)}.</p>`;
+      h+=`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2><p class="sub">${T('Abierta por {n}.',{n:nm(VOTE.opener)})}</p>`;
       if(VOTE.status==='second'){
-        if(VOTE.opener===me)h+='<p class="sub">Esperando que alguien la secunde.</p><button class="btn alt" id="cv">Cancelar votación</button>';
-        else if(VOTE.target!==me)h+='<button class="btn" id="sc">Secundar votación</button>';
-        else h+='<p class="sub">Están pidiendo votar contra vos.</p>';
+        if(VOTE.opener===me)h+=`<p class="sub">${T('Esperando que alguien la secunde.')}</p><button class="btn alt" id="cv">${T('Cancelar votación')}</button>`;
+        else if(VOTE.target!==me)h+=`<button class="btn" id="sc">${T('Secundar votación')}</button>`;
+        else h+=`<p class="sub">${T('Están pidiendo votar contra vos.')}</p>`;
       }else{
         const v=(VOTE.votes||{})[me];
-        h+=p.novote?'<p class="sub">No podés votar: perdiste tu voto.</p>':v===undefined?'<p style="margin:12px 0 0;font-weight:600">¿Eliminar a esta persona?</p><div class="vote2"><button class="yes" data-v="1">A favor</button><button data-v="0">En contra</button></div>':'<p class="sub">Voto registrado. Esperando a los demás.</p>';
+        h+=p.novote?`<p class="sub">${T('No podés votar: perdiste tu voto.')}</p>`:v===undefined?`<p style="margin:12px 0 0;font-weight:600">${T('¿Eliminar a esta persona?')}</p><div class="vote2"><button class="yes" data-v="1">${T('A favor')}</button><button data-v="0">${T('En contra')}</button></div>`:`<p class="sub">${T('Voto registrado. Esperando a los demás.')}</p>`;
         h+=liveVotes();
       }
       h+='</div>';
     }
-    h+=voteBars()+`<div class="card"><div class="ch"><h2>Siguen en pie</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}`;
+    h+=voteBars()+`<div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}`;
     /* Acción de día del rol (por ahora, el agua bendita del Cura), definida en su ficha. */
     const dc=rl.day;let x='';
     if(dc){
-      if(!(dc.once&&p.used)&&!DACT[me]&&!dayPick)x=`<button class="btn alt" id="hw">${dc.label}</button>`;
-      if(dayPick)x=`<p class="sub">${dc.ask}</p><div class="grid">${dc.targets(me,A,ctxOf(p)).map(y=>`<button data-h="${y.id}">${av(y.name)}<span class="nmx">${esc(y.name)}</span></button>`).join('')}</div><button class="btn alt" id="hc">Cancelar</button>`;
-      if(DACT[me])x='<p class="sub">Listo. Esperá el resultado.</p>';
+      if(!(dc.once&&p.used)&&!DACT[me]&&!dayPick)x=`<button class="btn alt" id="hw">${esc(dc.label)}</button>`;
+      if(dayPick)x=`<p class="sub">${esc(dc.ask)}</p><div class="grid">${dc.targets(me,A,ctxOf(p)).map(y=>`<button data-h="${y.id}">${av(y.name)}<span class="nmx">${esc(y.name)}</span></button>`).join('')}</div><button class="btn alt" id="hc">${T('Cancelar')}</button>`;
+      if(DACT[me])x=`<p class="sub">${T('Listo. Esperá el resultado.')}</p>`;
     }
     h+=cardView(x)+deckBtn;
     show(h);
@@ -1034,10 +1038,11 @@ function drawPlayer(){
 
 function draw(){
   const b=document.getElementById('lv');b.hidden=!code;document.getElementById('hdr').hidden=!code;
-  b.innerHTML=`${ic('exit')}<span>${isHost?'Cerrar sala':'Salir'}</span>`;
+  b.innerHTML=`${ic('exit')}<span>${T(isHost?'Cerrar sala':'Salir')}</span>`;
+  const lg=document.getElementById('lg');lg.hidden=!code;lg.textContent=LANG.toUpperCase();
   if(!code||!S)return;
-  const PHN={lobby:'En espera',roles:'Reparto',night:`Noche ${S.n||1}`,day:`Día ${S.n||1}`,end:'Final'},me0=!isHost&&PL[me];
-  document.getElementById('hm').innerHTML=`<span class="pill">Sala ${code}</span><span class="pill ac">${PHN[S.phase]||''}</span>${me0?`<span class="pill nm">${esc(me0.name)}</span>`:''}`;
+  const PHN={lobby:T('En espera'),roles:T('Reparto'),night:T('Noche {n}',{n:S.n||1}),day:T('Día {n}',{n:S.n||1}),end:T('Final')},me0=!isHost&&PL[me];
+  document.getElementById('hm').innerHTML=`<span class="pill">${T('Sala {c}',{c:code})}</span><span class="pill ac">${PHN[S.phase]||''}</span>${me0?`<span class="pill nm">${esc(me0.name)}</span>`:''}`;
   /* Al cambiar de turno o de fase se descartan selecciones a medias. */
   const k=S.phase+'|'+(S.n||0)+'|'+(S.key||'');
   if(k!==lastK){lastK=k;sel=[];picking=false;dayPick=false}
@@ -1045,7 +1050,7 @@ function draw(){
   document.body.classList.toggle('host',isHost);
   if(isHost){
     AMB.setMode(S.phase==='day'?'day':S.phase==='end'?'end':'night');
-    const sb=document.getElementById('snd');sb.hidden=false;sb.innerHTML=ic(AMB.isOn()?'vol':'mute');
+    const sb=document.getElementById('snd');sb.hidden=false;sb.innerHTML=ic(AMB.isOn()?'vol':'mute');sb.title=sb.ariaLabel=T('Sonido ambiente');
     sb.onclick=()=>{AMB.toggle();sb.innerHTML=ic(AMB.isOn()?'vol':'mute')};
   }
   isHost?drawHost():drawPlayer();
@@ -1152,8 +1157,8 @@ async function startGame(){
   ids.forEach((id,i)=>{u[`rooms/${code}/secret/${id}`]={role:deck[i]}});
   await update(ref(db),u);
   await syncSecrets();
-  LOGH='Reparto';
-  ls().forEach(x=>log(`${x.name}: ${R[x.role].n}`));
+  LOGH=mk('h',{p:'deal'});
+  ls().forEach(x=>log(mk('deal',{n:x.name,r:x.role})));
   await put('s',{phase:'roles'});AMB.fx('reparto');
   await until(()=>ls().every(p=>p.ready));
   await loop(1,null);
@@ -1169,13 +1174,14 @@ async function loop(N,msg){
     N++;msg=null;last='';
   }
   const w=winner();
-  LOGH='Final';log(`🏆 ${winText(w)}`);
+  LOGH=mk('h',{p:'end'});log(mk('win',{w}));
   await update(ref(db),{[`rooms/${code}/reveal`]:Object.fromEntries(ls().map(x=>[x.id,x.role])),[`rooms/${code}/chron`]:LOG});
   await put('s',{phase:'end',winner:w,msg:last||''});
   /* pre tiene el anuncio pendiente (si la pantalla de muertes ya lo dijo, está vacío). */
   const p0=pre;pre=null;
   AMB.fx(w==='aldea'?'victoria-aldea':w==='lobos'?'victoria-lobos':'victoria-otros');await nap(1500);
-  await say(((p0||'')+' '+pick(LINES.win[w]||[winText(w)])).trim());
+  const wl=lines().win[w];
+  await say([p0||'',wl?pick(wl):winText(w)]);
 }
 
 async function resumeHost(){
@@ -1188,7 +1194,7 @@ async function resumeHost(){
   const p=S.phase,n=S.n||1;
   if(p==='roles'){await until(()=>ls().every(x=>x.ready));loop(1,null)}
   /* Noche: si el amanecer ya se resolvió, se pasa al día; si no, night() retoma desde el último turno terminado. */
-  else if(p==='night'){const rs=MEM.night?MEM.night.resolved:S.msg==='Amanece.';loop(n,rs?'Amanece. Revisen quién sigue vivo.':null)}
+  else if(p==='night'){const rs=MEM.night?MEM.night.resolved:(S.msg&&S.msg.k==='dawn0');loop(n,rs?mk('dawn1'):null)}
   else if(p==='day')loop(n,S.msg);
 }
 
@@ -1202,39 +1208,39 @@ async function kill(list){
     if(!p||!p.alive)continue;
     await put(`players/${id}/alive`,false);
     if(cause==='lynch')await put(`players/${id}/lynched`,true);
-    let tx=w(p.name);
-    if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx+=` Era ${R[p.role].n}.`}
-    out.push(tx);killed.push({name:p.name,text:tx});log(`☠️ ${tx}${CFGR.reveal?'':` (era ${R[p.role].n})`}`);
+    /* why(nombre) devuelve el mensaje de la muerte; se le suma el rol si la regla de revelar está activa. */
+    const tx=[w(p.name)];
+    if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx.push(mk('was',{r:p.role}))}
+    out.push(...tx);killed.push({name:p.name,text:tx});log(CFGR.reveal?tx:[...tx,mk('wasp',{r:p.role})]);
     for(const fx of partnerEffects(ls(),id)){
-      const L=LINKS[fx.type];
-      if(fx.action==='die')q.push({id:fx.id,why:L.deathText||(n=>`${n} murió.`),cause:'link'});
+      if(fx.action==='die')q.push({id:fx.id,why:n=>mk('ldeath',{l:fx.type,n}),cause:'link'});
       else if(fx.action&&fx.action.convert){
         const r=fx.action.convert;conv=true;
         await put(`secret/${fx.id}/role`,r);
-        log(`${PL[fx.id]?.name} se convirtió en ${R[r].n} al morir su ${L.n}.`);
-        await put(`secret/${fx.id}/note`,L.convertText||`Murió tu ${L.n}. Ahora sos ${R[r].n}.${R[r].pack?' Desde la próxima noche actuás con tu nueva manada.':''}`);
+        log(mk('lconv',{n:PL[fx.id]?.name,r,l:fx.type}));
+        await put(`secret/${fx.id}/note`,[mk('lconvnote',{r,l:fx.type}),R[r].pack?mk('packnext'):null].filter(Boolean));
       }
     }
     if(deathAction(p,cause)==='shoot'&&alive().length){
       const lim=turnLimit();
-      await put('s',{phase:S.phase,n:S.n,hunt:true,key:'hunt'+id+(S.n||0),tl:lim||null,msg:`${R[p.role].n}: elige a quién llevarse.`,sus:S.sus||null,until:S.until||null});
+      await put('s',{phase:S.phase,n:S.n,hunt:true,key:'hunt'+id+(S.n||0),tl:lim||null,msg:mk('hunt',{r:p.role}),sus:S.sus||null,until:S.until||null});
       await put(`players/${id}/shoot`,true);
       skip=false;let to=false;const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
       await until(()=>PL[id].shootT||skip||to);clearTimeout(tt);skip=false;
       const t=PL[id].shootT;
       await put(`players/${id}/shoot`,null);await put(`players/${id}/shootT`,null);
-      if(t){AMB.fx('disparo');log(`🏹 ${p.name} disparó a ${PL[t]?.name}.`);q.push({id:t,why:n=>`${n} murió por el disparo de ${p.name}.`,cause:'shot'})}
-      else log(`🏹 ${p.name} no llegó a disparar.`);
+      if(t){AMB.fx('disparo');log(mk('shotlog',{n:p.name,t:PL[t]?.name}));q.push({id:t,why:n=>mk('shot',{n,s:p.name}),cause:'shot'})}
+      else log(mk('noshot',{n:p.name}));
     }
   }
   if(conv)await syncSecrets();
   return out;
 }
 
-/* Cambia el rol de un jugador en el momento y le avisa en privado (con sus compañeros, si entra a la manada). */
+/* Cambia el rol de un jugador en el momento y le avisa en privado (con sus compañeros, si entra a la manada). note es un mensaje (mk). */
 async function setRole(id,role,note){
   await put(`secret/${id}/role`,role);await syncSecrets();
-  await put(`secret/${id}/note`,note+(R[role]?.pack?` Tus compañeros: ${packNames(id)||'ninguno'}.`:''));
+  await put(`secret/${id}/note`,[note,R[role]?.pack?mk('mates',{t:packNames(id)}):null].filter(Boolean));
 }
 
 /* Un turno de la noche: llama al rol, espera su acción (con tiempo límite), la registra y lo despide.
@@ -1248,13 +1254,14 @@ async function runStep(N,k,q){
     const vic=q.filter(e=>e.type==='kill'&&R[e.by]?.pack).map(e=>e.t)[0]||null;
     for(const w of live)await put(`secret/${w.id}/victim`,vic);
   }
-  const open=`${r.call}, ${r.plural?'abran':'abre'} los ojos.`,close=`${r.call}, ${r.plural?'cierren':'cierra'} los ojos.`;
+  const open=mk('open',{r:k}),close=mk('close',{r:k});
   const lim=live.length?turnLimit():0;let notice=null;
   let to=false;
   await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
   const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
   if(R[k].pack){AMB.howl();await nap(1400)}
-  await say((r.lines?pick(r.lines)+' ':'')+open);
+  const rl=RT(k).night.lines;
+  await say([rl&&rl.length?pick(rl):'',open]);
   if(live.length){
     skip=false;let tm=0;
     const voted=()=>live.every(p=>ACT[p.id]&&ACT[p.id].key===key);
@@ -1265,47 +1272,48 @@ async function runStep(N,k,q){
     }else await until(()=>skip||to||voted());
     clearTimeout(tm);skip=false;
     const acted=live.filter(p=>ACT[p.id]&&ACT[p.id].key===key);
-    if(!acted.length)log(`${R[k].n}: no actuó a tiempo.`);
+    if(!acted.length)log(mk('noact',{r:k}));
     const infos=[];
     for(const unit of grp?(acted.length?[acted]:[]):acted.map(a=>[a])){
       const ids=unit.map(x=>x.id),eff=r.effect;
       const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
       if(isBlocked(q,ids)){
-        log(`${R[k].n}: lo bloquearon esta noche.`);
-        if(eff==='inspect')infos.push([ids[0],'Esta noche no pudiste ver nada.']);
+        log(mk('blocked',{r:k}));
+        if(eff==='inspect')infos.push([ids[0],mk('blind')]);
         continue;
       }
-      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(`${R[k].n}: no hizo nada esta noche.`);continue}
+      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(mk('idle',{r:k}));continue}
       if(r.once)q.push({type:'used',by:k});
       if(eff==='link'){
         /* Dos objetivos: quedan vinculados entre sí. Uno: quien actúa queda vinculado a su objetivo. */
         const L=LINKS[r.link],[a,b]=Array.isArray(t)?t:[ids[0],t],u={};
         u[`rooms/${code}/secret/${a}/links/${r.link}`]=b;u[`rooms/${code}/secret/${a}/linksAt/${r.link}`]=N;
         if(L.mutual){u[`rooms/${code}/secret/${b}/links/${r.link}`]=a;u[`rooms/${code}/secret/${b}/linksAt/${r.link}`]=N}
-        log(r.chron(nmT(t)));
+        log(mk('chron',{r:k,t:nmA(t)}));
         await update(ref(db),u);await syncSecrets();
-        if(L.notice)notice=L.notice;
+        if(L.notice)notice=mk('notice',{l:r.link});
       }else if(eff==='inspect'){
         const tp=P(t);
-        if(tp){const txt=inspectText(tp.name,tp,r.reveal);log(`${r.chron(tp.name)} Resultado: ${txt}`);infos.push([ids[0],txt])}
+        /* Lo que ve la investigación respeta los disfraces (seen en engine.js). */
+        if(tp){const sn=seen(tp),txt=r.reveal==='team'?mk('inspT',{n:tp.name,t:sn.team}):mk('insp',{n:tp.name,r:sn.role});log([mk('chron',{r:k,t:[tp.name]}),mk('result'),txt]);infos.push([ids[0],txt])}
       }else if(eff==='compare'){
         const [a,b]=t.map(P);
-        if(a&&b){const txt=compareText(a.name,a,b.name,b);log(`${r.chron(nmT(t))} Resultado: ${txt}`);infos.push([ids[0],txt])}
+        if(a&&b){const txt=mk('cmp',{a:a.name,b:b.name,same:seen(a).team===seen(b).team});log([mk('chron',{r:k,t:nmA(t)}),mk('result'),txt]);infos.push([ids[0],txt])}
       }else if(eff==='choose'){
         /* Elegir entre opciones (Perro lobo): la opción convierte al jugador en un rol. */
         const op=(r.options||[]).find(o=>o.id===t);
-        if(op){log(r.chron(op.label));await setRole(ids[0],op.role,`Elegiste: ${op.label}. Ahora sos ${R[op.role].n}.`)}
+        if(op){log(mk('chron',{r:k,o:op.id}));await setRole(ids[0],op.role,mk('chose',{by:k,o:op.id,r:op.role}))}
       }else if(eff==='copy'){
         /* Copiar el rol de otro (Doble). */
         const tp=P(t);
-        if(tp){log(`${r.chron(tp.name)} Ahora es ${R[tp.role].n}.`);await setRole(ids[0],tp.role,`Copiaste a ${tp.name}: ahora sos ${R[tp.role].n}.`)}
+        if(tp){log([mk('chron',{r:k,t:[tp.name]}),mk('nowis',{r:tp.role})]);await setRole(ids[0],tp.role,mk('copied',{n:tp.name,r:tp.role}))}
       }else if(eff==='witch'){
         /* Bruja: 'heal' = poción de vida sobre la víctima; un id = poción de muerte sobre esa persona. Cada poción, una vez. */
         const sp=(MEM.used||{})[unit[0].role]||{},vic=(SEC[ids[0]]||{}).victim;
         if(t==='heal'){
-          if(vic&&!sp.heal){log(`🧪 La Bruja usó la poción de vida en ${nmT(vic)}.`);q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
-        }else if(!sp.kill){log(`☠️ La Bruja usó la poción de muerte en ${nmT(t)}.`);q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
-      }else{log(r.chron(nmT(t)));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
+          if(vic&&!sp.heal){log(mk('wheal',{t:nmA(vic)}));q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
+        }else if(!sp.kill){log(mk('wkill',{t:nmA(t)}));q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
+      }else{log(mk('chron',{r:k,t:nmA(t)}));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
     }
     /* Resultados de investigaciones: cada uno ve el suyo unos segundos. */
     if(infos.length){
@@ -1327,13 +1335,13 @@ async function night(N){
   const sv0=MEM.night&&MEM.night.N===N?MEM.night:null;
   const q=sv0?arr(sv0.q):[],done=new Set(sv0?arr(sv0.done):[]);
   const ck=()=>put('mem/night',{N,q,done:[...done]});
-  LOGH=`Noche ${N}`;
+  LOGH=mk('h',{p:'night',n:N});
   if(!sv0){
     await put('pack',null);await ck();
-    const nl=pick(LINES.night);AMB.fx('anochecer');
+    const nl=mk('line',{g:'night',i:pickI(lines().night)});AMB.fx('anochecer');
     await put('s',{phase:'night',n:N,msg:nl});await say(nl);await nap(1200);
   }else{
-    const m='Retomamos la noche donde quedó. Todos, ojos cerrados.';
+    const m=mk('resume');
     await put('s',{phase:'night',n:N,msg:m});await say(m);await nap(800);
   }
   for(const k of nightSteps(new Set(ls().map(p=>p.role)),N)){
@@ -1341,7 +1349,7 @@ async function night(N){
     await runStep(N,k,q);
     done.add(k);await ck();
   }
-  await put('s',{phase:'night',n:N,msg:'Amanece.'});AMB.fx('amanecer');await nap(1200);await say(pick(LINES.dawn));
+  await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await nap(1200);await say(pick(lines().dawn));
   await put('mem/night/resolved',true);
   /* Sospechas de la grilla nocturna: se cuentan las de esta noche y se muestran en la mesa durante el día. */
   const re=new RegExp('^'+N+'[a-z]'),cnt={};
@@ -1357,22 +1365,22 @@ async function night(N){
   await update(ref(db),u);
   await syncSecrets();
   for(const [a,b] of s.swaps){
-    log(`🎭 ${PL[a].name} y ${PL[b].name} intercambiaron roles.`);
-    for(const id of [a,b]){const r=P(id).role;await put(`secret/${id}/note`,`Tu rol cambió. Ahora sos ${R[r].n}.${R[r].pack?` Tus compañeros: ${packNames(id)||'ninguno'}.`:''}`)}
+    log(mk('swapped',{a:PL[a].name,b:PL[b].name}));
+    for(const id of [a,b]){const r=P(id).role;await put(`secret/${id}/note`,[mk('swapnote',{r}),R[r].pack?mk('mates',{t:packNames(id)}):null].filter(Boolean))}
   }
   for(const id of s.converted){
-    const r=s.roles[id];log(`🩸 ${PL[id].name} fue atacado y se convirtió en ${R[r].n}.`);
-    await put(`secret/${id}/note`,`Te atacaron y te convertiste en ${R[r].n}.${R[r].pack?` Actuás con tu nueva manada desde la próxima noche. Tus compañeros: ${packNames(id)||'ninguno'}.`:''}`);
+    const r=s.roles[id];log(mk('converted',{n:PL[id].name,r}));
+    await put(`secret/${id}/note`,[mk('convnote',{r}),...(R[r].pack?[mk('convpack'),mk('mates',{t:packNames(id)})]:[])]);
   }
-  for(const [t,g] of s.guarded)log(`🛡️ ${PL[g].name} recibió el ataque dirigido a ${PL[t].name}.`);
-  s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(`✨ ${PL[id].name} sobrevivió al ataque gracias a la protección.`));
-  for(const id of s.immune)log(`🔪 ${PL[id].name} fue atacado, pero el ataque no le hizo nada.`);
-  for(const id of s.resisted){log(`💪 ${PL[id].name} resistió el ataque.`);await put(`secret/${id}/note`,'Esta noche te atacaron, pero resististe.')}
+  for(const [t,g] of s.guarded)log(mk('guarded',{g:PL[g].name,n:PL[t].name}));
+  s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(mk('protected',{n:PL[id].name})));
+  for(const id of s.immune)log(mk('immune',{n:PL[id].name}));
+  for(const id of s.resisted){log(mk('resisted',{n:PL[id].name}));await put(`secret/${id}/note`,mk('resnote'))}
   killed=[];
-  const out=await kill(s.dead.map(d=>({id:d.id,why:R[d.by]?.night?.killText||(n=>`${n} murió durante la noche.`),cause:'night'})));
-  if(out.length){await showDeaths(killed,pick(LINES.dead)+' '+out.join(' '));pre=''}
-  else pre=pick(LINES.none);
-  return out.length?out.join(' '):'Esta noche no murió nadie.';
+  const out=await kill(s.dead.map(d=>({id:d.id,why:n=>mk('kill',{by:d.by,n}),cause:'night'})));
+  if(out.length){await showDeaths(killed,[pick(lines().dead),...out]);pre=''}
+  else pre=pick(lines().none);
+  return out.length?out:mk('nodeath');
 }
 
 const dayReq=()=>ls().find(p=>DACT[p.id]&&p.alive&&R[p.role]?.day);
@@ -1381,14 +1389,14 @@ const voteDone=()=>alive().filter(p=>p.online!==false&&!p.novote).every(p=>(VOTE
 
 /* Devuelve el último anuncio del día. Si hay ganador, no lo dice: lo dice loop() junto con el resultado. */
 async function day(msg,N){
-  LOGH=`Día ${N}`;
+  LOGH=mk('h',{p:'day',n:N});
   await put('mem/night',null);
   /* Si la mesa se reinició en pleno día, se conserva el temporizador que ya corría. */
   dayEnd=S&&S.phase==='day'&&S.n===N&&S.until?S.until:CFGR.timer?Date.now()+CFGR.timer*60000:null;
   await put('s',{phase:'day',msg,n:N,sus:susTxt||null,until:dayEnd});
   const sp=pre===null?msg:pre;pre=null;
   if(winner()){pre=sp;return msg}
-  say(((sp||'')+' '+pick(LINES.debate)).trim());
+  say([sp||'',pick(lines().debate)]);
   while(true){
     await until(()=>goSleep||dayReq()||(VOTE&&VOTE.status==='voting'&&(closeV||voteDone())));
     if(goSleep){goSleep=false;return ''}
@@ -1399,31 +1407,32 @@ async function day(msg,N){
       await put(`dact/${id}`,null);
       if(dc.once)await put(`mem/used/${dp.role}`,true);
       await syncSecrets();
-      log(dc.chron(PL[tg]?.name||'?'));
-      const fx=DAYFX[dc.effect](P(id),P(tg)),o=fx.dies?await kill([{id:fx.dies,why:fx.text,cause:'dayfx'}]):[];
-      m=o.join(' ')||'No pasó nada.';
+      log(mk('dchron',{r:dp.role,t:[PL[tg]?.name||'?']}));
+      /* s=1: murió el objetivo (era lobo); s=0: murió quien actuó. */
+      const fx=DAYFX[dc.effect](P(id),P(tg)),o=fx.dies?await kill([{id:fx.dies,why:n=>mk('dayfx',{e:dc.effect,s:fx.dies===tg?1:0,n}),cause:'dayfx'}]):[];
+      m=o.length?o:mk('nothing');
     }else{
       closeV=false;
       const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?';
       VOTE=VRAW=null;await put('vote',null);await put('ballots',null);
       AMB.fx(vr.out?'eliminado':'salvado');
-      log(`🗳️ Votación contra ${tn}: a favor ${vr.yes}, en contra ${vr.no}${vr.miss?`, sin votar ${vr.miss}`:''}.${vr.out?'':' Se salvó.'}`);
+      log(mk('votelog',{t:tn,y:vr.yes,no:vr.no,m:vr.miss,out:vr.out}));
       let o;
-      if(!vr.out)o=[`${tn} se salva.`];
+      if(!vr.out)o=[mk('saved',{n:tn})];
       else{
         /* Gancho onLynch de la ficha: algunos roles sobreviven a la primera votación (y pueden quedar revelados o sin voto). */
         const tp=P(v.target),lo=tp?lynchOutcome(tp):{dies:true};
-        if(lo.dies)o=await kill([{id:v.target,why:n=>`${n} fue eliminado por votación.`,cause:'lynch'}]);
+        if(lo.dies)o=await kill([{id:v.target,why:n=>mk('lynched',{n}),cause:'lynch'}]);
         else{
           const w={[`rooms/${code}/players/${v.target}/spared`]:true};
           if(lo.reveal)w[`rooms/${code}/players/${v.target}/shown`]=tp.role;
           if(lo.noVote)w[`rooms/${code}/players/${v.target}/novote`]=true;
           await update(ref(db),w);
-          const tx=lo.text(tn)+(lo.reveal?` Era ${R[tp.role].n}.`:'');
-          log(`🛡️ ${tx}`);o=[tx];
+          const tx=[mk('spare',{r:tp.role,n:tn}),lo.reveal?mk('was',{r:tp.role}):null].filter(Boolean);
+          log(tx);o=tx;
         }
       }
-      m=o.join(' ')+` A favor: ${vr.yes}. En contra: ${vr.no}.${vr.miss>0?` Sin votar: ${vr.miss}.`:''}`;
+      m=[...o,mk('tally',{y:vr.yes,no:vr.no,m:vr.miss})];
       res={t:tn,...vr,at:Date.now()};
       if(CFGR.openVote){const vs=v.votes||{},by=x=>A.filter(p=>vs[p.id]===x).map(p=>p.name);res.yn=by(1);res.nn=by(0)}
     }
@@ -1454,7 +1463,20 @@ async function sweep(){
 }
 
 /* Salir: la mesa cierra la sala para todos; en la sala de espera un jugador se borra de la lista; en partida queda como "sin conexión" y puede volver desde el mismo dispositivo. */
-document.getElementById('lv').onclick=()=>{if(confirm(isHost?'¿Cerrar la sala para todos los jugadores?':'¿Salir de la sala?'))leave()};
+document.getElementById('lv').onclick=()=>{if(confirm(T(isHost?'¿Cerrar la sala para todos los jugadores?':'¿Salir de la sala?')))leave()};
+/* Idioma: lo elige cada dispositivo (inicio, barra superior o tarjeta del narrador) y se redibuja todo en el acto. */
+document.getElementById('lg').onclick=()=>switchLang(LANG==='es'?'en':'es');
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b){e.preventDefault();switchLang(b.dataset.lang)}});
+function switchLang(l){
+  if(l===LANG)return;
+  setLang(l);loadV();staticText();
+  if(!code){
+    const c=document.getElementById('c')?.value||'',n=document.getElementById('n')?.value||'';
+    home();const a=document.getElementById('c'),b=document.getElementById('n');if(a)a.value=c;if(b)b.value=n;return;
+  }
+  if(!S)return;
+  $.innerHTML='';draw();
+}
 async function leave(msg,closed){
   const c=code,m=me,h=isHost,ph=S&&S.phase;
   if(!closed&&c){
@@ -1470,19 +1492,20 @@ async function leave(msg,closed){
 }
 
 async function boot(){
-  $.innerHTML='<div class="hero"><h1>Auto-Werewolf</h1><p class="sub">Conectando…</p></div>';
+  staticText();
+  $.innerHTML=`<div class="hero"><h1>Auto-Werewolf</h1><p class="sub">${T('Conectando…')}</p></div>`;
   try{
     if(TEST)await setPersistence(auth,browserSessionPersistence);
     await Promise.race([signInAnonymously(auth),sleep(10000).then(()=>{throw new Error('timeout')})]);
     me=auth.currentUser.uid;
   }catch(e){
     console.error(e);
-    $.innerHTML='<div class="hero"><h1>Auto-Werewolf</h1><p class="err">No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.</p></div><button class="btn" id="rt">Reintentar</button>';
+    $.innerHTML=`<div class="hero"><h1>Auto-Werewolf</h1><p class="err">${T('No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.')}</p></div><button class="btn" id="rt">${T('Reintentar')}</button>`;
     on('rt',()=>location.reload());return;
   }
   const s0=ld();
   if(s0){
-    $.innerHTML='<div class="hero"><h1>Auto-Werewolf</h1><p class="sub">Reconectando con tu sala…</p></div><button class="btn alt" id="rc">Cancelar y volver al inicio</button>';
+    $.innerHTML=`<div class="hero" id="rcx"><h1>Auto-Werewolf</h1><p class="sub">${T('Reconectando con tu sala…')}</p></div><button class="btn alt" id="rc">${T('Cancelar y volver al inicio')}</button>`;
     let go=true;
     on('rc',()=>{go=false;forget();home()});
     let ok=false;
@@ -1495,13 +1518,13 @@ async function boot(){
       code=s0.code;isHost=s0.isHost;
       if(isHost){
         /* La voz necesita un toque para volver a sonar después de recargar. */
-        $.innerHTML=`${phase('vol',`Sala ${code}`,'<p class="sub">La sala sigue abierta. Tocá el botón para retomar la narración.</p>')}<button class="btn" id="rs">Reanudar narración</button><button class="btn alt" id="rx">Cerrar la sala</button>`;
+        $.innerHTML=`${phase('vol',T('Sala {c}',{c:code}),`<p class="sub">${T('La sala sigue abierta. Tocá el botón para retomar la narración.')}</p>`)}<button class="btn" id="rs">${T('Reanudar narración')}</button><button class="btn alt" id="rx">${T('Cerrar la sala')}</button>`;
         on('rs',()=>{unlockAudio();keepAwake();listen();resumeHost()});
-        on('rx',()=>{if(confirm('¿Cerrar la sala para todos los jugadores?'))leave()});
+        on('rx',()=>{if(confirm(T('¿Cerrar la sala para todos los jugadores?')))leave()});
         return;
       }
       listen();
-      setTimeout(()=>{if(go&&$.innerHTML.includes('Reconectando')){forget();location.reload()}},9000);
+      setTimeout(()=>{if(go&&document.getElementById('rcx')){forget();location.reload()}},9000);
       return;
     }
     forget();

@@ -1,11 +1,11 @@
 /* Service worker de Auto-Werewolf: permite instalar la app y abrirla rápido.
-   - Archivos de la app (index, engine, íconos): primero la red, con un límite de 3 segundos; si no responde, la copia guardada.
+   - Archivos de la app (index, engine, i18n, íconos): primero la red, con un límite de 3 segundos; si no responde, la copia guardada.
      Así cada cambio que subas llega enseguida, pero con mala señal la app igual abre.
    - Librerías de Firebase y fuentes (tienen la versión en la dirección y no cambian): primero la copia guardada.
    - Todo lo demás (la base de datos en tiempo real, App Check, reCAPTCHA) no se toca.
    Al cambiar la lista de archivos o la estrategia, subí el número de VERSION para que se renueve la caché. */
-const VERSION='auto-werewolf-v1';
-const SHELL=['./','./index.html','./engine.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
+const VERSION='auto-werewolf-v2';
+const SHELL=['./','./index.html','./engine.js','./i18n.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
 const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 
 self.addEventListener('install',e=>{

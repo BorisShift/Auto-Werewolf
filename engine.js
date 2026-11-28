@@ -395,17 +395,23 @@ export function lynchOutcome(p){
 }
 
 /* ---------- Lobby ---------- */
-/* sp: lista de roles especiales elegidos (puede repetir roles con max > 1). Devuelve el error o null. */
-export function checkSetup(n,wolves,sp){
-  if(n<5)return 'Hacen falta al menos 5 jugadores.';
-  if(wolves<1)return 'Tiene que haber al menos un lobo.';
+/* sp: lista de roles especiales elegidos (puede repetir roles con max > 1).
+   setupIssue devuelve el problema como código ({c, r, m}) para que la pantalla lo muestre en su idioma (i18n.js), o null.
+   checkSetup devuelve el mismo problema escrito en español. */
+export function setupIssue(n,wolves,sp){
+  if(n<5)return {c:'min'};
+  if(wolves<1)return {c:'wolf'};
   const c=deckCount(sp),over=Object.keys(c).find(k=>c[k]>maxCopies(k));
-  if(over)return `${R[over]?.n||over} admite como máximo ${maxCopies(over)}.`;
-  if(wolves+sp.length>n)return 'Hay más roles que jugadores.';
+  if(over)return {c:'max',r:over,m:maxCopies(over)};
+  if(wolves+sp.length>n)return {c:'many'};
   const lw=wolves+sp.filter(k=>R[k]?.team==='lobos').length;
-  if(lw*2>=n)return 'El bando de los lobos debe ser menos de la mitad de los jugadores.';
+  if(lw*2>=n)return {c:'half'};
   return null;
 }
+const SETUP_ES={min:()=>'Hacen falta al menos 5 jugadores.',wolf:()=>'Tiene que haber al menos un lobo.',
+  max:e=>`${R[e.r]?.n||e.r} admite como máximo ${e.m}.`,many:()=>'Hay más roles que jugadores.',
+  half:()=>'El bando de los lobos debe ser menos de la mitad de los jugadores.'};
+export function checkSetup(n,wolves,sp){const e=setupIssue(n,wolves,sp);return e?SETUP_ES[e.c](e):null}
 export function buildDeck(n,wolves,sp,rnd=Math.random){
   const d=[...Array(wolves).fill('lobo'),...sp,...Array(Math.max(0,n-wolves-sp.length)).fill('aldeano')];
   for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
