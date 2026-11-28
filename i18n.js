@@ -129,7 +129,8 @@ const MSG={
     resume:()=>'Retomamos la noche donde quedó. Todos, ojos cerrados.',
     dawn0:()=>'Amanece.',
     dawn1:()=>'Amanece. Revisen quién sigue vivo.',
-    hunt:p=>`${rn(p.r)}: elige a quién llevarse.`,
+    /* n: nombre de quien dispara.  s: segundos para elegir (0 = sin límite). */
+    hunt:p=>p.n?`${p.n} era ${rn(p.r)}. ${p.s?`Tiene ${p.s} segundos para elegir a quién llevarse consigo.`:'Ahora elige a quién llevarse consigo.'}`:`${rn(p.r)}: elige a quién llevarse.`,
     kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n):`${p.n} murió durante la noche.`},
     ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n):`${p.n} murió.`},
     shot:p=>`${p.n} murió por el disparo de ${p.s}.`,
@@ -186,7 +187,7 @@ const MSG={
     resume:()=>'We pick up the night where we left off. Everyone, eyes closed.',
     dawn0:()=>'Dawn breaks.',
     dawn1:()=>'Dawn breaks. Check who is still alive.',
-    hunt:p=>`${rn(p.r)}: choose who to take with you.`,
+    hunt:p=>p.n?`${p.n} was ${ra(p.r)}. ${p.s?`They have ${p.s} seconds to choose who to take with them.`:'Now they choose who to take with them.'}`:`${rn(p.r)}: choose who to take with you.`,
     kill:p=>{const f=RT(p.by)?.night?.killText;return f?f(p.n):`${p.n} died during the night.`},
     ldeath:p=>{const f=linkT(p.l)?.deathText;return f?f(p.n):`${p.n} died.`},
     shot:p=>`${p.n} was shot by ${p.s}.`,
@@ -244,6 +245,13 @@ export function M(x){
   if(x.k){const f=MSG[LANG][x.k];try{return f?f(x):''}catch(e){return ''}}
   return arr(x).map(M).filter(Boolean).join(' ');
 }
+/* El mismo mensaje armado en otro idioma (para los subtítulos de traducción), sin cambiar el idioma del celular. */
+export function Min(x,l){
+  if(l!=='es'&&l!=='en'||l===LANG)return M(x);
+  const o=LANG;LANG=l;
+  try{return M(x)}finally{LANG=o}
+}
+export const otherLang=()=>LANG==='en'?'es':'en';
 
 /* ---------- Inglés: victorias y vínculos ---------- */
 const WIN_EN={amantes:'The lovers win.',lobos:'The werewolves win.',aldea:'The village wins.'};
@@ -448,6 +456,13 @@ const EN={
   '{o} abre una votación contra {t}. ¿Alguien la secunda?':'{o} calls for a vote against {t}. Does anyone second it?',
   'Votación abierta contra {t}. Todos voten.':'The vote against {t} is open. Everyone, vote now.',
   'Esta noche cayeron':'Tonight we lost','Esta noche cayó':'Tonight we lost',
+  'Mostrar debajo la traducción al {l}':'Show the {l} translation underneath','inglés':'English','español':'Spanish',
+  'Velocidad de la voz':'Voice speed','Más lenta ayuda a quienes están aprendiendo el idioma.':'Slower helps people who are learning the language.',
+  'Muy lenta':'Very slow','Lenta':'Slow','Un poco lenta':'A bit slow','Normal':'Normal','Un poco rápida':'A bit fast','Rápida':'Fast',
+  'Repetir lo último que dijo el narrador':'Repeat what the narrator just said',
+  'Código QR para entrar a la sala':'QR code to join the room',
+  'Cada jugador escanea el QR con la cámara del celular, o entra con este código.':'Each player scans the QR code with their phone camera, or joins with this code.',
+  'Además cayeron':'We also lost','Además cayó':'We also lost','Último disparo':'One last shot',
   'Roles de la partida':'Roles in this game','Roles en juego':'Roles in play','Eliminados':'Eliminated','Crónica de la partida':'Game chronicle',
   'Vista de prueba':'Test view',
   /* Votación */
