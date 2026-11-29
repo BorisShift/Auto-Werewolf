@@ -1,9 +1,9 @@
 /* Pruebas del motor. Se corren desde la carpeta del proyecto con:  node --test tests/engine.test.mjs  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,inspectText,resolveNight,
-  deathAction,partnerEffects,kinOf,DAYFX,winner,winInfo,voteWeight,voteResult,lynchOutcome,checkSetup,buildDeck,deckCount,weight,balance,
-  stepCfg,compareText,validChoice} from '../engine.js';
+import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,
+  deathAction,partnerEffects,kinOf,DAYFX,winner,voteWeight,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,weight,balance,
+  stepCfg,validChoice,fullDeck,minPlayers,balanceLevel} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
 const fixed=v=>()=>v;
@@ -25,7 +25,7 @@ test('todas las fichas tienen monograma único y reglas completas', ()=>{
 
 test('todas las fichas tienen nombre, ícono, descripción y equipo', ()=>{
   for(const [k,r] of Object.entries(R)){
-    assert.ok(r.n&&r.ic&&r.desc,`${k} incompleta`);
+    assert.ok(r.n&&r.abbr&&r.desc,`${k} incompleta`);
     assert.ok(['aldea','lobos','solo','neutral'].includes(r.team),`${k} sin equipo válido`);
     assert.equal(typeof r.w,'number',`${k} sin peso de balance (w)`);
     if(r.joins)for(const j of r.joins)assert.ok(R[j]?.night,`${k} se suma a un turno inexistente`);
@@ -54,7 +54,7 @@ test('nightSteps: orden de llamada y Cupido solo la primera noche', ()=>{
 });
 
 test('nightSteps y actsIn: un rol puede sumarse al turno de otro', ()=>{
-  withRole('lobo_t',{n:'Lobo de prueba',ic:'🐺',team:'lobos',desc:'x',pack:true,night:{...R.lobo.night,step:'lobo',order:3}},()=>{
+  withRole('lobo_t',{n:'Lobo de prueba',team:'lobos',desc:'x',pack:true,night:{...R.lobo.night,step:'lobo',order:3}},()=>{
     assert.ok(actsIn('lobo_t','lobo'));
     assert.deepEqual(nightSteps(new Set(['lobo','lobo_t']),2),['lobo']);
   });
@@ -123,7 +123,7 @@ test('resolveNight: no se intercambia con un muerto', ()=>{
 });
 
 test('resolveNight: lives — hacen falta varios ataques, y los golpes se acumulan entre noches', ()=>{
-  withRole('anciano_t',{n:'Anciano',ic:'👴',team:'aldea',desc:'x',lives:2},()=>{
+  withRole('anciano_t',{n:'Anciano',team:'aldea',desc:'x',lives:2},()=>{
     const q=[{type:'kill',t:'v',prio:30,by:'lobo'}];
     const n1=resolveNight(q,{a:'lobo',v:'anciano_t'});
     assert.deepEqual(n1.dead,[]);
@@ -162,19 +162,19 @@ test('isBlocked: se anula solo si todos los que actuaron estaban bloqueados', ()
 
 /* ---------- Información ---------- */
 
-test('inspectText: rol exacto o solo el bando, respetando disfraces', ()=>{
-  assert.equal(inspectText('Ana',p('a','vidente')),'Ana es Vidente.');
-  assert.equal(inspectText('Leo',p('l','lobo'),'team'),'Leo es de los lobos.');
-  withRole('lobo_disfrazado',{n:'Lobo disfrazado',ic:'🐺',team:'lobos',desc:'x',appears:{role:'aldeano',team:'aldea'}},()=>{
+test('seen: rol exacto o solo el bando, respetando disfraces', ()=>{
+  assert.equal(seen(p('a','vidente')).role,'vidente');
+  assert.equal(seen(p('l','lobo')).team,'lobos');
+  withRole('lobo_disfrazado',{n:'Lobo disfrazado',team:'lobos',desc:'x',appears:{role:'aldeano',team:'aldea'}},()=>{
     const x=p('x','lobo_disfrazado');
     assert.deepEqual(seen(x),{role:'aldeano',team:'aldea'});
-    assert.equal(inspectText('Xavi',x),'Xavi es Aldeano.');
-    assert.equal(inspectText('Xavi',x,'team'),'Xavi es de la aldea.');
+    assert.equal(seen(x).role,'aldeano');
+    assert.equal(seen(x).team,'aldea');
   });
 });
 
 test('kinOf: los roles con know ven a sus pares', ()=>{
-  withRole('hermana_t',{n:'Hermana',ic:'👭',team:'aldea',desc:'x',know:true,max:2},()=>{
+  withRole('hermana_t',{n:'Hermana',team:'aldea',desc:'x',know:true,max:2},()=>{
     const ps=[p('a','hermana_t'),p('b','hermana_t'),p('c','aldeano')];
     assert.deepEqual(kinOf(ps,ps[0]),['b']);
     assert.deepEqual(kinOf(ps,ps[2]),[]);
@@ -188,7 +188,7 @@ test('deathAction: el Cazador dispara por cualquier causa; causes filtra', ()=>{
   assert.equal(deathAction(p('c','cazador'),'lynch'),'shoot');
   assert.equal(deathAction(p('c','cazador'),'night'),'shoot');
   assert.equal(deathAction(p('a','aldeano'),'night'),null);
-  withRole('vengador_t',{n:'Vengador',ic:'⚔️',team:'aldea',desc:'x',onDeath:{action:'shoot',causes:['lynch']}},()=>{
+  withRole('vengador_t',{n:'Vengador',team:'aldea',desc:'x',onDeath:{action:'shoot',causes:['lynch']}},()=>{
     assert.equal(deathAction(p('v','vengador_t'),'lynch'),'shoot');
     assert.equal(deathAction(p('v','vengador_t'),'night'),null);
   });
@@ -201,7 +201,7 @@ test('partnerEffects: el amante muere con su pareja', ()=>{
 });
 
 test('partnerEffects: un vínculo no mutuo puede convertir en vez de matar', ()=>{
-  LINKS.modelo_t={n:'modelo',ic:'🌿',mutual:false,onPartnerDeath:{convert:'lobo'}};
+  LINKS.modelo_t={n:'modelo',mutual:false,onPartnerDeath:{convert:'lobo'}};
   try{
     const child=p('n','aldeano',true,{links:{modelo_t:'m'}});
     assert.deepEqual(partnerEffects([child,p('m','aldeano')],'m'),[{id:'n',type:'modelo_t',action:{convert:'lobo'}}]);
@@ -218,7 +218,7 @@ test('winner: aldea, lobos, amantes y partida en curso', ()=>{
   /* Amantes del mismo bando: gana su bando, no "los amantes" (así Cupido y los demás de la aldea también ganan). */
   assert.equal(winner([...love(p('a','aldeano'),p('b','vidente')),p('c','cupido',false),p('w','lobo',false)]),'aldea');
   assert.equal(winner([...love(p('x','lobo'),p('y','lobo')),p('v','aldeano',false)]),'lobos');
-  assert.equal(winInfo('aldea').text,'La aldea ha ganado.');
+  assert.equal(WINS.aldea.text,'La aldea ha ganado.');
 });
 
 test('winner: un humano convertido cuenta como lobo', ()=>{
@@ -226,11 +226,11 @@ test('winner: un humano convertido cuenta como lobo', ()=>{
 });
 
 test('winner: un rol solitario vivo impide que ganen los lobos, y puede tener su propia victoria', ()=>{
-  withRole('asesino_t',{n:'Asesino',ic:'🔪',team:'solo',desc:'x',
+  withRole('asesino_t',{n:'Asesino',team:'solo',desc:'x',
     win:{prio:20,text:'El asesino ha ganado.',check:(A,all,me)=>me.alive&&A.length===1}},()=>{
     assert.equal(winner([p('l','lobo'),p('k','asesino_t')]),null);
     assert.equal(winner([p('k','asesino_t'),p('a','aldeano',false)]),'asesino_t');
-    assert.equal(winInfo('asesino_t').text,'El asesino ha ganado.');
+    assert.equal(R.asesino_t.win.text,'El asesino ha ganado.');
     /* muerto el asesino, gana la aldea */
     assert.equal(winner([p('k','asesino_t',false),p('a','aldeano')]),'aldea');
   });
@@ -245,7 +245,7 @@ test('voteResult: hace falta mayoría absoluta de los vivos', ()=>{
 });
 
 test('voteResult: voto doble y jugadores sin voto', ()=>{
-  withRole('alcalde_t',{n:'Alcalde',ic:'🎖️',team:'aldea',desc:'x',vote:{weight:2}},()=>{
+  withRole('alcalde_t',{n:'Alcalde',team:'aldea',desc:'x',vote:{weight:2}},()=>{
     const A=[p('m','alcalde_t'),p('b','aldeano'),p('c','aldeano'),p('d','aldeano',true,{novote:true})];
     assert.equal(voteWeight(A[0]),2);
     assert.equal(voteWeight(A[3]),0);
@@ -257,7 +257,7 @@ test('voteResult: voto doble y jugadores sin voto', ()=>{
 });
 
 test('lynchOutcome: sobrevivir a la votación solo la primera vez', ()=>{
-  withRole('tonto_t',{n:'Tonto',ic:'🤪',team:'aldea',desc:'x',onLynch:{survive:true,reveal:true,noVote:true}},()=>{
+  withRole('tonto_t',{n:'Tonto',team:'aldea',desc:'x',onLynch:{survive:true,reveal:true,noVote:true}},()=>{
     const o=lynchOutcome(p('t','tonto_t'));
     assert.equal(o.dies,false);
     assert.ok(o.reveal&&o.noVote);
@@ -275,14 +275,14 @@ test('DAYFX.holy: mata al lobo o al Cura', ()=>{
 
 /* ---------- Lobby ---------- */
 
-test('checkSetup, buildDeck y roles repetidos', ()=>{
-  assert.match(checkSetup(4,1,[]),/al menos 5/);
-  assert.match(checkSetup(6,1,['vidente','doctor','cura','cazador','cupido','nino']),/más roles/);
-  assert.match(checkSetup(6,3,[]),/menos de la mitad/);
-  assert.match(checkSetup(8,1,['vidente','vidente']),/como máximo 1/);
-  assert.equal(checkSetup(7,2,['vidente','doctor']),null);
-  withRole('hermana_t',{n:'Hermana',ic:'👭',team:'aldea',desc:'x',max:3},()=>{
-    assert.equal(checkSetup(9,2,['hermana_t','hermana_t','hermana_t']),null);
+test('setupIssue, buildDeck y roles repetidos', ()=>{
+  assert.deepEqual(setupIssue(4,1,[]),{c:'min'});
+  assert.deepEqual(setupIssue(6,1,['vidente','doctor','cura','cazador','cupido','nino']),{c:'many'});
+  assert.deepEqual(setupIssue(6,3,[]),{c:'half'});
+  assert.deepEqual(setupIssue(8,1,['vidente','vidente']),{c:'max',r:'vidente',m:1});
+  assert.equal(setupIssue(7,2,['vidente','doctor']),null);
+  withRole('hermana_t',{n:'Hermana',team:'aldea',desc:'x',max:3},()=>{
+    assert.equal(setupIssue(9,2,['hermana_t','hermana_t','hermana_t']),null);
     assert.deepEqual(deckCount(buildDeck(9,2,['hermana_t','hermana_t'],fixed(0))),{lobo:2,hermana_t:2,aldeano:5});
   });
 });
@@ -295,6 +295,21 @@ test('balance: suma de pesos del mazo', ()=>{
   assert.equal(weight('inexistente'),0);
   /* 2 lobos (-12) + vidente (7) + doctor (4) + 3 aldeanos (3) = 2 */
   assert.equal(balance(['lobo','lobo','vidente','doctor','aldeano','aldeano','aldeano']),2);
+});
+
+test('fullDeck, minPlayers y balanceLevel (indicador de equilibrio del lobby)', ()=>{
+  assert.deepEqual(fullDeck(6,2,['vidente']),['lobo','lobo','vidente','aldeano','aldeano','aldeano']);
+  assert.deepEqual(fullDeck(2,2,['vidente']),['lobo','lobo','vidente']);
+  /* Mínimo: 5; una carta por jugador; el bando lobo (con el Esbirro) menos de la mitad. */
+  assert.equal(minPlayers(1,['vidente']),5);
+  assert.equal(minPlayers(2,['vidente','doctor','cazador','bruja']),6);
+  assert.equal(minPlayers(3,['esbirro']),9);
+  /* El mínimo siempre pasa la revisión del lobby. */
+  for(const [w,sp] of [[1,[]],[2,['esbirro']],[3,['lobo_vidente','esbirro']],[2,['vidente','doctor','cazador','bruja','cupido','nino']]])
+    assert.equal(setupIssue(minPlayers(w,sp),w,sp),null,`${w} lobos + ${sp}`);
+  assert.equal(balanceLevel(-8),'lobos2');assert.equal(balanceLevel(-4),'lobos1');
+  assert.equal(balanceLevel(-3),'par');assert.equal(balanceLevel(3),'par');
+  assert.equal(balanceLevel(4),'aldea1');assert.equal(balanceLevel(8),'aldea2');
 });
 
 /* ---------- Roles de la primera ampliación ---------- */
@@ -329,7 +344,7 @@ test('Guardaespaldas: muere en lugar de su protegido y no puede cuidarse a sí m
 
 test('Vidente aprendiz: ve el bando, no el rol', ()=>{
   assert.equal(R.aprendiz.night.reveal,'team');
-  assert.equal(inspectText('Leo',p('l','lobo'),R.aprendiz.night.reveal),'Leo es de los lobos.');
+  assert.equal(R.aprendiz.night.reveal,'team');assert.equal(seen(p('l','lobo')).team,'lobos');
 });
 
 test('Bruja: dos pociones, envenena con su propio anuncio', ()=>{
@@ -348,10 +363,10 @@ test('Médium: solo puede elegir muertos', ()=>{
 });
 
 test('Detective: compara bandos respetando disfraces', ()=>{
-  assert.equal(compareText('A',p('a','aldeano'),'B',p('b','vidente')),'A y B son del mismo bando.');
-  assert.equal(compareText('A',p('a','aldeano'),'L',p('l','lobo')),'A y L son de bandos distintos.');
+  assert.equal(seen(p('a','aldeano')).team,seen(p('b','vidente')).team);
+  assert.notEqual(seen(p('a','aldeano')).team,seen(p('l','lobo')).team);
   /* el Esbirro parece aldeano */
-  assert.equal(compareText('A',p('a','aldeano'),'E',p('e','esbirro')),'A y E son del mismo bando.');
+  assert.equal(seen(p('a','aldeano')).team,seen(p('e','esbirro')).team);
 });
 
 test('Esbirro: gana con los lobos, no impide que gane la aldea y el agua bendita no lo mata', ()=>{
@@ -359,7 +374,7 @@ test('Esbirro: gana con los lobos, no impide que gane la aldea y el agua bendita
   assert.equal(winner([p('l','lobo',false),p('e','esbirro'),p('a','aldeano')]),'aldea');
   assert.equal(winner([p('l','lobo'),p('e','esbirro'),p('a','aldeano'),p('b','aldeano'),p('c','aldeano')]),null);
   assert.equal(DAYFX.holy(p('c','cura'),p('e','esbirro')).dies,'c');
-  assert.equal(inspectText('Eva',p('e','esbirro')),'Eva es Aldeano.');
+  assert.equal(seen(p('e','esbirro')).role,'aldeano');
 });
 
 test('Lobo vidente: ataca con la manada y además investiga en su turno', ()=>{
@@ -392,9 +407,9 @@ test('Perro lobo y Doble: actúan solo la primera noche, antes que todos', ()=>{
   assert.deepEqual(R.perro.night.options.map(o=>o.role),['aldeano','lobo']);
 });
 
-test('checkSetup cuenta todo el bando de los lobos', ()=>{
-  assert.match(checkSetup(6,2,['esbirro']),/menos de la mitad/);
-  assert.equal(checkSetup(7,2,['esbirro']),null);
+test('setupIssue cuenta todo el bando de los lobos', ()=>{
+  assert.deepEqual(setupIssue(6,2,['esbirro']),{c:'half'});
+  assert.equal(setupIssue(7,2,['esbirro']),null);
 });
 
 test('validChoice: la mesa rechaza elecciones que la pantalla no ofrece', ()=>{
