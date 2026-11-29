@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,
-  deathAction,partnerEffects,kinOf,DAYFX,winner,voteWeight,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,weight,balance,
+  deathAction,partnerEffects,deathChain,kinOf,DAYFX,winner,voteWeight,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,weight,balance,
   stepCfg,validChoice,fullDeck,minPlayers,balanceLevel} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
@@ -206,6 +206,174 @@ test('partnerEffects: un vínculo no mutuo puede convertir en vez de matar', ()=
     const child=p('n','aldeano',true,{links:{modelo_t:'m'}});
     assert.deepEqual(partnerEffects([child,p('m','aldeano')],'m'),[{id:'n',type:'modelo_t',action:{convert:'lobo'}}]);
   }finally{delete LINKS.modelo_t}
+});
+
+/* ---------- Muertes en cadena (deathChain: la lógica de kill en la mesa) ---------- */
+
+/* Registra todo lo que la cadena le pide a la mesa. aim: {idDelCazador: idElegido}. */
+function spy(aim={}){
+  const L={log:[],died:[],asked:[]};
+  L.io={
+    die:(q,e)=>{L.died.push(q.id);L.log.push(`muere ${q.id} (${e.cause}${e.link?':'+e.link:''}${e.by?':'+e.by:''})`)},
+    convert:(id,r,t)=>{L.log.push(`${id} ahora es ${r} (${t})`)},
+    shoot:h=>{L.asked.push(h.id);L.log.push(`dispara ${h.id}`);return aim[h.id]??null}
+  };
+  return L;
+}
+const vivos=(ps,r)=>ps.map(x=>({...x,alive:x.alive&&!r.dead.includes(x.id)}));
+
+test('deathChain: una muerte sola, sin cadena', async ()=>{
+  const L=spy(),ps=[p('a','aldeano'),p('b','lobo'),p('c','vidente')];
+  const r=await deathChain(ps,[{id:'a',cause:'night'}],L.io);
+  assert.deepEqual(r,{dead:['a'],shots:[],converted:[]});
+  assert.deepEqual(L.log,['muere a (night)']);
+});
+
+test('deathChain: no modifica la lista de jugadores que recibe', async ()=>{
+  const ps=[...love(p('a','aldeano'),p('b','vidente')),p('c','lobo')];
+  const copia=JSON.parse(JSON.stringify(ps));
+  await deathChain(ps,[{id:'a',cause:'night'}],spy().io);
+  assert.deepEqual(ps,copia);
+});
+
+test('deathChain: el amante muere de amor después de su pareja', async ()=>{
+  const L=spy(),ps=[...love(p('a','aldeano'),p('b','lobo')),p('c','aldeano')];
+  const r=await deathChain(ps,[{id:'a',cause:'lynch'}],L.io);
+  assert.deepEqual(r.dead,['a','b']);
+  assert.deepEqual(L.log,['muere a (lynch)','muere b (link:love)']);
+});
+
+test('deathChain: si los dos amantes mueren a la vez, cada uno muere una sola vez', async ()=>{
+  const L=spy(),ps=[...love(p('a','aldeano'),p('b','vidente')),p('c','lobo')];
+  const r=await deathChain(ps,[{id:'a',cause:'night'},{id:'b',cause:'night'}],L.io);
+  assert.deepEqual(r.dead,['a','b']);
+  assert.equal(L.died.length,2);
+});
+
+test('deathChain: entradas repetidas, muertos o inexistentes se ignoran', async ()=>{
+  const ps=[p('a','aldeano'),p('m','aldeano',false),p('w','lobo')];
+  const r=await deathChain(ps,[{id:'a',cause:'night'},{id:'a',cause:'night'},{id:'m',cause:'night'},{id:'zz',cause:'night'}],spy().io);
+  assert.deepEqual(r.dead,['a']);
+});
+
+test('deathChain: el Cazador dispara al morir y su blanco muere por disparo', async ()=>{
+  const L=spy({c:'w'}),ps=[p('c','cazador'),p('w','lobo'),p('a','aldeano'),p('b','aldeano')];
+  const r=await deathChain(ps,[{id:'c',cause:'night'}],L.io);
+  assert.deepEqual(r.dead,['c','w']);
+  assert.deepEqual(r.shots,[{by:'c',t:'w'}]);
+  assert.deepEqual(L.log,['muere c (night)','dispara c','muere w (shot:c)']);
+  /* el disparo deja a la aldea ganando */
+  assert.equal(winner(vivos(ps,r)),'aldea');
+});
+
+test('deathChain: el Cazador dispara también si lo eligen en la votación', async ()=>{
+  const ps=[p('c','cazador'),p('w','lobo'),p('a','aldeano'),p('b','aldeano')];
+  const r=await deathChain(ps,[{id:'c',cause:'lynch'}],spy({c:'a'}).io);
+  assert.deepEqual(r.dead,['c','a']);
+});
+
+test('deathChain: el Cazador puede no disparar', async ()=>{
+  const ps=[p('c','cazador'),p('w','lobo'),p('a','aldeano')];
+  const r=await deathChain(ps,[{id:'c',cause:'night'}],spy().io);
+  assert.deepEqual(r.dead,['c']);
+  assert.deepEqual(r.shots,[{by:'c',t:null}]);
+});
+
+test('deathChain: un disparo a un muerto, a sí mismo o a nadie no cuenta', async ()=>{
+  const ps=[p('c','cazador'),p('w','lobo'),p('m','aldeano',false),p('a','aldeano')];
+  for(const t of ['m','c','nadie']){
+    const r=await deathChain(ps,[{id:'c',cause:'night'}],spy({c:t}).io);
+    assert.deepEqual(r,{dead:['c'],shots:[{by:'c',t:null}],converted:[]},t);
+  }
+});
+
+test('deathChain: primero mueren todos los de la noche y después dispara el Cazador', async ()=>{
+  /* Los lobos mataron al Cazador y la Bruja envenenó a a: el Cazador ya no puede llevarse a a. */
+  const L=spy({c:'a'}),ps=[p('c','cazador'),p('a','aldeano'),p('w','lobo'),p('b','aldeano')];
+  const r=await deathChain(ps,[{id:'c',cause:'night'},{id:'a',cause:'night'}],L.io);
+  assert.deepEqual(L.log,['muere c (night)','muere a (night)','dispara c']);
+  assert.deepEqual(r.shots,[{by:'c',t:null}]);
+});
+
+test('deathChain: muere la pareja del Cazador; él muere de amor y dispara', async ()=>{
+  const L=spy({c:'w'}),ps=[...love(p('a','aldeano'),p('c','cazador')),p('w','lobo'),p('b','aldeano')];
+  const r=await deathChain(ps,[{id:'a',cause:'night'}],L.io);
+  assert.deepEqual(L.log,['muere a (night)','muere c (link:love)','dispara c','muere w (shot:c)']);
+  assert.deepEqual(r.dead,['a','c','w']);
+});
+
+test('deathChain: el disparo del Cazador mata a un amante y se lleva a su pareja', async ()=>{
+  const L=spy({c:'a'}),ps=[p('c','cazador'),...love(p('a','aldeano'),p('w','lobo')),p('b','aldeano'),p('d','aldeano')];
+  const r=await deathChain(ps,[{id:'c',cause:'lynch'}],L.io);
+  assert.deepEqual(L.log,['muere c (lynch)','dispara c','muere a (shot:c)','muere w (link:love)']);
+  assert.equal(winner(vivos(ps,r)),'aldea');
+});
+
+test('deathChain: dos tiradores disparan en orden de muerte y uno puede alcanzar al otro', async ()=>{
+  R.tirador_t={n:'Tirador',team:'aldea',desc:'x',onDeath:{action:'shoot'}};
+  try{
+    /* La noche mata a ambos: dispara primero c y después t. */
+    const ps=[p('c','cazador'),p('t','tirador_t'),p('w','lobo'),p('v','lobo'),p('a','aldeano')];
+    let L=spy({c:'w',t:'v'});
+    let r=await deathChain(ps,[{id:'c',cause:'night'},{id:'t',cause:'night'}],L.io);
+    assert.deepEqual(L.asked,['c','t']);
+    assert.deepEqual(r.dead,['c','t','w','v']);
+    /* Solo muere c, que le dispara a t: t dispara a su vez. */
+    L=spy({c:'t',t:'w'});
+    r=await deathChain(ps,[{id:'c',cause:'night'}],L.io);
+    assert.deepEqual(L.log,['muere c (night)','dispara c','muere t (shot:c)','dispara t','muere w (shot:t)']);
+  }finally{delete R.tirador_t}
+});
+
+test('deathChain: causes limita cuándo dispara', async ()=>{
+  R.vengador_t={n:'Vengador',team:'aldea',desc:'x',onDeath:{action:'shoot',causes:['lynch']}};
+  try{
+    const ps=[p('v','vengador_t'),p('w','lobo'),p('a','aldeano')];
+    let L=spy({v:'w'});
+    let r=await deathChain(ps,[{id:'v',cause:'night'}],L.io);
+    assert.deepEqual(L.asked,[]);assert.deepEqual(r.dead,['v']);
+    r=await deathChain(ps,[{id:'v',cause:'lynch'}],spy({v:'w'}).io);
+    assert.deepEqual(r.dead,['v','w']);
+  }finally{delete R.vengador_t}
+});
+
+test('deathChain: si ya no queda nadie vivo, el Cazador no dispara', async ()=>{
+  const L=spy({c:'a'}),ps=love(p('c','cazador'),p('a','aldeano'));
+  const r=await deathChain(ps,[{id:'c',cause:'night'}],L.io);
+  assert.deepEqual(r.dead,['c','a']);
+  assert.deepEqual(L.asked,[]);
+});
+
+test('deathChain: un vínculo que convierte cambia el rol, y cuenta si después muere', async ()=>{
+  LINKS.modelo_t={n:'modelo',mutual:false,onPartnerDeath:{convert:'cazador'}};
+  try{
+    /* Al morir m, n se vuelve Cazador; si en la misma cadena muere n, dispara como Cazador. */
+    const L=spy({n:'w'}),ps=[p('n','aldeano',true,{links:{modelo_t:'m'}}),p('m','aldeano'),p('w','lobo'),p('a','aldeano')];
+    const r=await deathChain(ps,[{id:'m',cause:'night'},{id:'n',cause:'night'}],L.io);
+    assert.deepEqual(r.converted,[{id:'n',role:'cazador',type:'modelo_t'}]);
+    assert.deepEqual(L.log,['muere m (night)','n ahora es cazador (modelo_t)','muere n (night)','dispara n','muere w (shot:n)']);
+    assert.equal(ps[0].role,'aldeano');
+  }finally{delete LINKS.modelo_t}
+});
+
+test('deathChain: espera a la mesa (io asíncrono) y funciona sin io', async ()=>{
+  const ps=[p('c','cazador'),p('w','lobo'),p('a','aldeano')],orden=[];
+  const r=await deathChain(ps,[{id:'c',cause:'night'}],{
+    die:async q=>{await new Promise(s=>setTimeout(s,5));orden.push(q.id)},
+    shoot:async ()=>{await new Promise(s=>setTimeout(s,5));orden.push('tiro');return 'w'}
+  });
+  assert.deepEqual(orden,['c','tiro','w']);assert.deepEqual(r.dead,['c','w']);
+  assert.deepEqual(await deathChain(ps,[{id:'c',cause:'night'}]),{dead:['c'],shots:[{by:'c',t:null}],converted:[]});
+});
+
+test('noche completa: el Doctor salva, el Cazador muere, dispara y la aldea gana', async ()=>{
+  const ps=[p('c','cazador'),p('w','lobo'),p('d','doctor'),p('a','aldeano'),p('b','aldeano')];
+  const roles=Object.fromEntries(ps.map(x=>[x.id,x.role]));
+  const n=resolveNight([{type:'kill',t:'a',by:'lobo',prio:30},{type:'protect',t:'a',prio:20},{type:'kill',t:'c',by:'lobo',prio:30}],roles);
+  assert.deepEqual(n.saved,['a']);
+  const r=await deathChain(ps,n.dead.map(x=>({id:x.id,cause:'night'})),spy({c:'w'}).io);
+  assert.deepEqual(r.dead,['c','w']);
+  assert.equal(winner(vivos(ps,r)),'aldea');
 });
 
 /* ---------- Victoria ---------- */
