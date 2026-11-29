@@ -215,6 +215,9 @@ test('winner: aldea, lobos, amantes y partida en curso', ()=>{
   assert.equal(winner([p('a','aldeano'),p('b','lobo')]),'lobos');
   assert.equal(winner([p('a','aldeano'),p('b','vidente'),p('c','lobo')]),null);
   assert.equal(winner(love(p('a','aldeano'),p('b','lobo'))),'amantes');
+  /* Amantes del mismo bando: gana su bando, no "los amantes" (así Cupido y los demás de la aldea también ganan). */
+  assert.equal(winner([...love(p('a','aldeano'),p('b','vidente')),p('c','cupido',false),p('w','lobo',false)]),'aldea');
+  assert.equal(winner([...love(p('x','lobo'),p('y','lobo')),p('v','aldeano',false)]),'lobos');
   assert.equal(winInfo('aldea').text,'La aldea ha ganado.');
 });
 
