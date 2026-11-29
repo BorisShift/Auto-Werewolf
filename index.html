@@ -309,7 +309,7 @@ body.host .msg.tr{font-size:22px}
 <div id="app"></div><div id="dth" hidden></div><div id="sheet" hidden></div><div id="off" role="status" aria-live="polite"><span>Sin conexión.</span> Reconectando… No cierres la app.</div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query,orderByValue,endAt,limitToFirst} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
@@ -464,7 +464,7 @@ const AMB=(()=>{
    mem            memoria de la mesa: poderes gastados por rol, últimos objetivos, progreso de la noche y crónica en curso.
    cfg            opciones de la partida y roles en juego (sin dueños).
    reveal, chron  roles de todos y crónica completa: se publican al terminar.
-   roomIdx/{code} fecha de creación de cada sala, para borrar las abandonadas. */
+   No hay índice público de salas: cada mesa recuerda en su dispositivo las que creó y borra las abandonadas (sweep). */
 let code=null,me=null,isHost=false,S=null,PL={},SEC={},ACT={},DACT={},REV={},MEM={},SUS={},PACK={},CFGR={},CHRON=null,VOTE=null;
 let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,packSub=false,balSub=false,VRAW=null,BAL={},susTxt='',memLoaded=false,showDeck=false;
 /* pre = texto que el narrador todavía tiene que decir al empezar el día ('' si ya lo dijo, null si no hay nada preparado). */
@@ -869,7 +869,7 @@ function home(err=''){
     for(let i=0;i<6&&!code;i++){const c=newCode();try{await set(ref(db,`rooms/${c}`),{host:me,createdAt:Date.now(),s:{phase:'lobby'}});code=c}catch(err){}}
     if(!code)return home(T('No se pudo crear la sala. Revisá tu conexión.'));
     isHost=true;sv();listen();
-    set(ref(db,`roomIdx/${code}`),Date.now()).catch(()=>{}).then(sweep);
+    sweep();
   });
   on('jn',async e=>{
     const btn=e.currentTarget,c=document.getElementById('c').value.trim().toUpperCase(),n=document.getElementById('n').value.trim();
@@ -1827,22 +1827,29 @@ async function rematch(){
   const u={},b=`rooms/${code}/`,now=Date.now();
   ['secret','act','dact','sus','pack','vote','ballots','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
   Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
-  u[b+'createdAt']=now;u[`roomIdx/${code}`]=now;u[b+'s']={phase:'lobby'};
+  u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
   skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;LOG=[];BOTQ.clear();
   await update(ref(db),u);
 }
 
-/* Limpieza: al crear una sala, la mesa borra hasta 20 salas abandonadas (más de 12 horas sin reiniciarse).
-   Las reglas solo dejan leer de roomIdx esa consulta exacta (salas de más de 12 horas, de a 20 como mucho), así nadie
-   puede ver los códigos de las salas abiertas. Se usa la hora del servidor (con un minuto de margen) para que un reloj
-   adelantado en este dispositivo no haga rechazar la consulta. */
+/* Limpieza: cada mesa anota en este dispositivo los códigos de las salas que creó. Al crear una sala nueva, borra las suyas
+   que quedaron abiertas hace más de 12 horas (las más nuevas se conservan, por si hay otra partida en curso).
+   No hay una lista pública de salas, así nadie puede ver los códigos de las salas abiertas.
+   Si un código ya lo usa otra mesa, las reglas no la dejan leer ni borrar, y se olvida. */
+const MINE='aw-mis-salas';
+const mine=()=>{try{const a=JSON.parse(localStorage.getItem(MINE)||'[]');return Array.isArray(a)?a.filter(c=>typeof c==='string'&&/^[A-Z]{4}$/.test(c)):[]}catch(e){return []}};
 async function sweep(){
-  try{
-    const off=await new Promise(r=>onValue(ref(db,'.info/serverTimeOffset'),x=>r(+x.val()||0),()=>r(0),{onlyOnce:true}));
-    const x=await get(query(ref(db,'roomIdx'),orderByValue(),endAt(Date.now()+off-OLD-60000),limitToFirst(20)));
-    const old=[];x.forEach(c=>{old.push(c.key)});
-    for(const c of old)await update(ref(db),{[`rooms/${c}`]:null,[`roomIdx/${c}`]:null}).catch(()=>{});
-  }catch(e){}
+  const keep=[];
+  for(const c of mine()){
+    if(c===code)continue;
+    try{
+      const t=(await get(ref(db,`rooms/${c}/createdAt`))).val();
+      if(typeof t!=='number')continue;
+      if(Date.now()-t<OLD){keep.push(c);continue}
+      await set(ref(db,`rooms/${c}`),null);
+    }catch(e){}
+  }
+  try{localStorage.setItem(MINE,JSON.stringify([...keep,code].slice(-20)))}catch(e){}
 }
 
 /* Salir: la mesa cierra la sala para todos; en la sala de espera un jugador se borra de la lista; en partida queda como "sin conexión" y puede volver desde el mismo dispositivo. */
@@ -1867,7 +1874,7 @@ async function leave(msg,closed){
   const c=code,m=me,h=isHost,ph=S&&S.phase;
   if(!closed&&c){
     let op;
-    if(h)op=update(ref(db),{[`rooms/${c}`]:null,[`roomIdx/${c}`]:null});
+    if(h)op=set(ref(db,`rooms/${c}`),null);
     else if(ph==='lobby'){const o=ref(db,`rooms/${c}/players/${m}/online`);op=onDisconnect(o).cancel().then(()=>set(ref(db,`rooms/${c}/players/${m}`),null))}
     else op=set(ref(db,`rooms/${c}/players/${m}/online`),false);
     await Promise.race([op.catch(()=>0),sleep(2500)]);

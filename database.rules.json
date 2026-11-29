@@ -2,14 +2,6 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "roomIdx": {
-      ".read": "auth != null && query.orderByValue == true && query.endAt != null && query.endAt <= now - 43200000 && query.limitToFirst != null && query.limitToFirst <= 20",
-      ".indexOn": ".value",
-      "$code": {
-        ".write": "auth != null && (root.child('rooms').child($code).child('host').val() === auth.uid || (!newData.exists() && data.val() < now - 43200000))",
-        ".validate": "newData.isNumber()"
-      }
-    },
     "rooms": {
       "$code": {
         ".read": "auth != null && data.child('host').val() === auth.uid",
