@@ -101,7 +101,6 @@ label.fl{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:
 .linkb{display:inline-flex;align-items:center;gap:8px;margin:18px auto 0;padding:9px 14px;font-size:13.5px;font-weight:600;border-radius:999px;color:var(--mut);background:transparent}
 .center{display:flex;justify-content:center}
 .sep{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:12.5px;margin:22px 0 4px}.sep::before,.sep::after{content:'';flex:1;height:1px;background:var(--line2)}
-.cf{display:none}
 
 /* Opciones con interruptor */
 .opt{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -113,7 +112,6 @@ label.fl{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:
 .opt input:checked+.sw{background:var(--ac)}.opt input:checked+.sw::after{transform:translateX(18px)}
 .set{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
 .set .ot{flex:1}
-.opt.dim,.set.dim{opacity:.5}
 
 /* ---------- Inicio ---------- */
 .hero{text-align:center;margin:44px 0 26px}
@@ -207,6 +205,8 @@ body.host .tmr b{font-size:56px}
 body.host .verdict{font-size:26px}
 @media(min-width:820px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:start}.cols.lt{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
 .startbar{position:sticky;bottom:0;z-index:5;margin:18px calc(50% - 50vw) -48px;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+/* La barra ocupa todo el ancho con 50vw, que en Windows incluye la barra de desplazamiento: se recortan esos píxeles de más. */
+html{overflow-x:hidden}
 .startbar .in{max-width:1080px;margin:0 auto;display:flex;align-items:center;gap:16px}
 .startbar .err{margin:0;flex:1}.startbar .btn{margin:0;width:auto;min-width:240px;margin-left:auto}
 @media(max-width:600px){.startbar .in{flex-direction:column;align-items:stretch}.startbar .btn{width:100%}}
@@ -286,6 +286,23 @@ body.host .msg.tr{font-size:22px}
 /* QR para entrar a la sala: fondo blanco siempre, para que cualquier cámara lo lea */
 .qr{width:180px;margin:14px auto 4px;padding:10px;border-radius:14px;background:#fff;line-height:0}
 .qr:empty{display:none}.qr svg{width:100%;height:auto}
+/* Indicador de equilibrio del mazo (lobby de la mesa) */
+.bal{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.balh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;font-weight:600;color:var(--mut)}
+.balh b{font-size:14.5px;text-align:right}.balh b.par{color:var(--ac)}.balh b.aldea1,.balh b.aldea2{color:var(--ok)}.balh b.lobos1,.balh b.lobos2{color:var(--danger)}
+.balm{position:relative;height:8px;margin:12px 8px 6px;border-radius:8px;background:linear-gradient(90deg,#c4505d,color-mix(in srgb,#c4505d 30%,var(--line2)) 28%,var(--line2) 40%,var(--line2) 60%,color-mix(in srgb,#3f9a6d 30%,var(--line2)) 72%,#3f9a6d)}
+.balm i{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--fg);border:3px solid var(--surface2);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:left .35s}
+.ball{display:flex;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.bal .sub{font-size:12.5px;margin:8px 0 0;line-height:1.45}
+/* Mazos guardados */
+.mzl{margin-top:6px}
+.mzr{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.mzr .rb{flex:1;min-width:0}.mzr b{display:block;font-size:14.5px}.mzr p{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--mut)}
+.mzr.on b{color:var(--ac)}.mzr.on .tog{background:var(--ac);color:var(--acfg);border-color:transparent}
+.mzb{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+.mzm{margin-top:12px}
+.mzact{display:flex;gap:10px}
+@media(max-width:520px){.mzact{flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body data-ph="night"><div class="sky"><div class="st"></div></div>
 <header id="hdr" hidden><span class="brand">Auto-Werewolf</span><span class="hm" id="hm"></span><button id="rpt" class="ib" hidden></button><button id="snd" class="ib" hidden></button><button id="lg" class="ib" hidden title="Idioma / Language" aria-label="Idioma / Language"></button><button id="lv" hidden></button></header>
@@ -296,7 +313,7 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,fullDeck,minPlayers,balance,balanceLevel} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
    mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
 import {LANG,setLang,T,RT,rn,M,Min,otherLang,inLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
@@ -453,6 +470,21 @@ let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv=
 /* pre = texto que el narrador todavía tiene que decir al empezar el día ('' si ya lo dijo, null si no hay nada preparado). */
 let pre=null,dayEnd=null,timerSaid=0,tickSaid=0,resAnim=0,resSeen=0,LOG=[],LOGH='',stepSeen={};
 const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,reveal:false,openVote:false};
+/* Roles de un mazo guardado, limpios: solo roles que existen y sin pasarse de las copias que admite cada uno. */
+const cleanRoles=o=>{const r={};specials().forEach(k=>{const n=Math.min(maxCopies(k),Math.max(0,Math.floor(+(o||{})[k]||0)));if(n)r[k]=n});return r};
+const okInt=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+/* La mesa recuerda en este dispositivo la última configuración (roles, lobos, reglas y tiempos) para la próxima sala. */
+try{
+  const o=JSON.parse(localStorage.getItem('aw-cfg')||'null');
+  if(o&&typeof o==='object'){
+    if(okInt(o.wolves,1,20))CFG.wolves=o.wolves;
+    if(o.roles&&typeof o.roles==='object')CFG.roles=cleanRoles(o.roles);
+    ['docNoRepeat','timer','reveal','openVote'].forEach(k=>{if(typeof o[k]==='boolean')CFG[k]=o[k]});
+    if(okInt(o.tmin,1,15))CFG.tmin=o.tmin;
+    if(okInt(o.turn,0,180))CFG.turn=o.turn;
+  }
+}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('aw-cfg',JSON.stringify(CFG))}catch(e){}};
 const OLD=432e5; /* 12 horas: una sala más vieja se considera abandonada. */
 const ST=(()=>{try{return TEST?sessionStorage:localStorage}catch(e){return null}})();
 const sv=()=>{try{ST.setItem('aw-session',JSON.stringify({code,isHost,t:Date.now()}))}catch(e){}};
@@ -476,7 +508,8 @@ const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,noRepeat:!!CFGR.doc
 /* ¿Ya gastó todas sus acciones de un solo uso (por ejemplo, las dos pociones de la Bruja)? */
 const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c]));
 /* Lista de roles especiales elegidos en el lobby, con repeticiones (CFG.roles guarda cuántas copias de cada uno). */
-const spList=()=>specials().flatMap(k=>Array(CFG.roles[k]||0).fill(k));
+const spOf=r=>specials().flatMap(k=>Array((r||{})[k]||0).fill(k));
+const spList=()=>spOf(CFG.roles);
 /* Nombre con el rol revelado (si se mostró al morir o al sobrevivir a una votación). */
 const shownName=x=>x.name+(x.shown&&R[x.shown]?` · ${rn(x.shown,x.g)}`:'');
 /* Monograma de un rol: moneda con sus iniciales, del color de su bando (reemplaza a los emojis). */
@@ -677,7 +710,6 @@ const av=n=>`<span class="av">${esc((n||'?').trim().charAt(0).toUpperCase())}</s
 const phase=(k,t,sub='',o={})=>`<div class="ph${o.cls?' '+o.cls:''}"><span class="phi${o.br?' br':''}">${ic(k)}</span><h1>${t}</h1>${sub}</div>`;
 const chip=(t,c='')=>`<span class="chip ${c}">${av(t)}${esc(t)}</span>`;
 const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
-const confetti=()=>`<div class="cf">${Array.from({length:22},(_,i)=>`<i style="left:${(i*37+5)%100}%;animation-delay:${(i%7)*.5}s;background:${['#f2c867','#8f7bff','#e86f7f','#6fcf9f'][i%4]}"></i>`).join('')}</div>`;
 const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T(G('eliminado','eliminada',x.g||''))}</span>`}</span><b>${r?`${emb(REV[x.id],'sm')} ${esc(rn(REV[x.id],x.g))}`:'…'}</b></div>`}).join('')}</div>`;
 const endMsg=()=>S.msg?msgP(S.msg,' c'):'';
 /* La animación de la carta corre solo en los primeros instantes tras abrirla o cerrarla; si la pantalla se redibuja después, se muestra quieta. */
@@ -891,7 +923,7 @@ function roleCard(k){
     <button class="more" data-info="${k}">${T('Ver reglas')}</button></div></div></div>`;
 }
 function rolesPicker(){
-  return `<div class="card" id="rp"><div class="rphead"><h2>${T('Roles')}</h2><p class="sub" id="rsum"></p></div>
+  return `<div class="card" id="rp"><div class="rphead"><h2>${T('Roles')}</h2><p class="sub" id="rsum"></p></div><div class="bal" id="bal"></div>
   ${roleGroups().map(g=>`<details class="rsec" data-g="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
     ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>${T('Lobos comunes')}</b><p>${esc(RT('lobo').desc)} <button class="more" data-info="lobo">${T('Ver reglas')}</button></p></div><span class="step"><button id="wm" aria-label="${T('Un lobo menos')}">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="${T('Un lobo más')}">+</button></span></div>`:''}
     <div class="rgrid">${g.ks.map(roleCard).join('')}</div></details>`).join('')}
@@ -909,6 +941,83 @@ function refreshRoles(){
   const wv=document.getElementById('wv');if(wv)wv.textContent=CFG.wolves;
   const n=ls().length,sp=spList(),lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-CFG.wolves-sp.length),err=setupText(setupIssue(n,CFG.wolves,sp)),s=document.getElementById('rsum');
   if(s)s.innerHTML=`${rolesSummary(n,lw,sp.length,ald)}${err?` <span class="err">${esc(err)}</span>`:''}`;
+  /* Equilibrio: suma de pesos de las cartas (engine.js). Si todavía no hay jugadores suficientes, se calcula para el mínimo del mazo. */
+  const bl=document.getElementById('bal');
+  if(bl){
+    const nE=Math.max(n,minPlayers(CFG.wolves,sp)),b=balance(fullDeck(nE,CFG.wolves,sp)),lv=balanceLevel(b),pos=Math.max(0,Math.min(100,50+b/16*50));
+    const tip=lv==='par'?'':T(lv.startsWith('lobos')?'Para emparejar: sumá roles de la aldea o quitá un lobo.':'Para emparejar: sumá un lobo o un rol del bando de los lobos, o quitá roles de la aldea.');
+    bl.innerHTML=`<div class="balh"><span>${T('Equilibrio')}</span><b class="${lv}">${T(BALTX[lv])}</b></div>
+      <div class="balm" role="img" aria-label="${T('Equilibrio')}: ${T(BALTX[lv])}"><i style="left:${pos}%"></i></div>
+      <div class="ball"><span>${T('Lobos')}</span><span>${T('Aldea')}</span></div>
+      <p class="sub">${T(nE>n?'Calculado para {n} jugadores, el mínimo para este mazo.':'Calculado para los {n} jugadores de la sala.',{n:nE})} ${tip} ${T('Es una estimación: sirve de guía, no es exacta.')}</p>`;
+  }
+  saveCfg();refreshPresets();
+}
+/* Textos del indicador de equilibrio (balanceLevel en engine.js). */
+const BALTX={lobos2:'Mucha ventaja para los lobos',lobos1:'Leve ventaja para los lobos',par:'Bastante parejo',aldea1:'Leve ventaja para la aldea',aldea2:'Mucha ventaja para la aldea'};
+
+/* ---------- Mazos guardados ----------
+   La mesa guarda mazos (cantidad de lobos y roles especiales) en este dispositivo, para cargarlos con un toque.
+   Se crean, renombran, actualizan y borran desde la sala de espera. Las reglas de la partida no son parte del mazo. */
+const PKEY='aw-mazos';
+let PRESETS=(()=>{try{const o=JSON.parse(localStorage.getItem(PKEY)||'null');if(Array.isArray(o))return o.filter(x=>x&&typeof x.name==='string'&&x.name.trim()).map(x=>({id:String(x.id||Math.random().toString(36).slice(2)),name:x.name.trim().slice(0,30),wolves:okInt(x.wolves,1,20)?x.wolves:1,roles:cleanRoles(x.roles)}))}catch(e){}return null})();
+/* Mazo cargado por última vez (para ofrecer guardar los cambios). */
+let curPreset=null;
+const savePresets=()=>{try{localStorage.setItem(PKEY,JSON.stringify(PRESETS))}catch(e){}};
+/* Mazos de ejemplo, la primera vez: se pueden editar o borrar como cualquier otro. */
+const seedPresets=()=>[
+  {id:'p1',name:T('Clásico'),wolves:2,roles:{vidente:1,doctor:1}},
+  {id:'p2',name:T('Intermedio'),wolves:2,roles:{esbirro:1,vidente:1,doctor:1,cazador:1,bruja:1,cupido:1}},
+  {id:'p3',name:T('Caos'),wolves:2,roles:{esbirro:1,asesino:1,curtidor:1,perro:1,doble:1,vidente:1,doctor:1,bruja:1,cazador:1,guardaespaldas:1,aprendiz:1}}];
+const deckKey=(w,r)=>w+'|'+Object.keys(r||{}).filter(k=>r[k]>0).sort().map(k=>k+':'+r[k]).join(',');
+const presetSummary=p=>[T(p.wolves===1?'1 lobo':'{n} lobos',{n:p.wolves}),Object.entries(p.roles).map(([k,c])=>rn(k)+(c>1?` ×${c}`:'')).join(', '),T('desde {n} jugadores',{n:minPlayers(p.wolves,spOf(p.roles))})].filter(Boolean).join(' · ');
+function presetsCard(){
+  if(!PRESETS){PRESETS=seedPresets();savePresets()}
+  const now=deckKey(CFG.wolves,CFG.roles),cur=PRESETS.find(p=>p.id===curPreset),mod=cur&&deckKey(cur.wolves,cur.roles)!==now;
+  const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
+  return `<h2>${T('Mazos guardados')}</h2><p class="sub">${T('Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.')}</p><div class="mzl">${rows}</div>
+    ${mod?`<p class="sub mzm">${T('Cambiaste los roles de «{n}».',{n:esc(cur.name)})}</p><div class="mzact"><button class="btn" data-ms="upd">${T('Guardar los cambios')}</button><button class="btn alt" data-ms="new">${T('Guardar como mazo nuevo')}</button></div>`
+      :`<button class="btn alt" data-ms="new">${T('Guardar los roles elegidos como mazo')}</button>`}`;
+}
+function refreshPresets(){const el=document.getElementById('mz');if(!el)return;const h=presetsCard();if(el._h!==h){el._h=h;el.innerHTML=h}}
+function bindPresets(){
+  const el=document.getElementById('mz');if(!el)return;
+  el.addEventListener('click',ev=>{
+    const u=ev.target.closest('[data-mu]'),e=ev.target.closest('[data-me]'),s=ev.target.closest('[data-ms]');
+    if(u){const p=PRESETS.find(x=>x.id===u.dataset.mu);if(!p)return;CFG.wolves=p.wolves;CFG.roles={...p.roles};curPreset=p.id;refreshRoles()}
+    else if(e)presetSheet(e.dataset.me);
+    else if(s){if(s.dataset.ms==='upd'){const p=PRESETS.find(x=>x.id===curPreset);if(p){p.wolves=CFG.wolves;p.roles={...cleanRoles(CFG.roles)};savePresets();refreshPresets()}}else presetSheet(null)}
+  });
+  refreshPresets();
+}
+/* Hoja para guardar un mazo nuevo (id null) o editar uno: nombre, reemplazar sus roles por los elegidos ahora, o borrarlo. */
+function presetSheet(id){
+  const p=id?PRESETS.find(x=>x.id===id):null;if(id&&!p)return;
+  const cur={wolves:CFG.wolves,roles:cleanRoles(CFG.roles)},differs=p&&deckKey(p.wolves,p.roles)!==deckKey(cur.wolves,cur.roles);
+  const el=document.getElementById('sheet');
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="mzT"><h2 id="mzT">${T(p?'Editar mazo':'Guardar mazo')}</h2>
+    <label class="fl" for="mzI">${T('Nombre del mazo')}</label><input id="mzI" maxlength="30" value="${esc(p?p.name:'')}" placeholder="${T('Por ejemplo: Clase de 3.º')}"><div class="err" id="mzE"></div>
+    <p class="sub">${T(p?'Roles de este mazo:':'Se guarda con los roles elegidos ahora:')} ${esc(presetSummary(p||cur))}</p>
+    <button class="btn" id="mzS">${T('Guardar')}</button>
+    ${differs?`<button class="btn alt" id="mzR">${T('Reemplazar sus roles por los elegidos ahora')}</button><p class="sub" style="font-size:13px">${T('Elegidos ahora:')} ${esc(presetSummary(cur))}</p>`:''}
+    ${p?`<button class="btn danger" id="mzD">${T('Eliminar mazo')}</button>`:''}
+    <button class="btn alt" id="mzX">${T('Cancelar')}</button></div>`;
+  el.hidden=false;
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  const kd=e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&e.target.id==='mzI')save()};
+  const done=()=>{savePresets();close();refreshPresets()};
+  const save=()=>{
+    const n=document.getElementById('mzI').value.trim(),er=document.getElementById('mzE');
+    if(!n)return er.textContent=T('Escribí un nombre.');
+    if(PRESETS.some(x=>x!==p&&x.name.toLowerCase()===n.toLowerCase()))return er.textContent=T('Ya hay un mazo con ese nombre.');
+    if(p)p.name=n;else{const np={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:n,...cur};PRESETS.push(np);curPreset=np.id}
+    done();
+  };
+  document.addEventListener('keydown',kd);el.onclick=e=>{if(e.target===el)close()};
+  on('mzS',save);on('mzX',close);
+  on('mzR',()=>{p.wolves=cur.wolves;p.roles=cur.roles;curPreset=p.id;const n=document.getElementById('mzI').value.trim();if(n&&!PRESETS.some(x=>x!==p&&x.name.toLowerCase()===n.toLowerCase()))p.name=n;done()});
+  on('mzD',()=>{if(!confirm(T('¿Eliminar el mazo «{n}»? No se puede deshacer.',{n:p.name})))return;PRESETS=PRESETS.filter(x=>x!==p);if(curPreset===p.id)curPreset=null;done()});
+  const i=document.getElementById('mzI');i.focus();if(p)i.select();
 }
 function bindRoles(){
   const rp=document.getElementById('rp');if(!rp)return;
@@ -951,20 +1060,21 @@ function drawHost(){
         ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
         ${stepper('tm',T('Minutos por día'),CFG.tmin)}
       </div></div>
+      <div class="card" id="mz"></div>
       ${rolesPicker()}
       </div></div>
       <div class="startbar"><div class="in"><div class="err" id="er"></div><button class="btn" id="go">${T('Iniciar partida')}</button></div></div>`;
-      bindRoles();
+      bindPresets();bindRoles();
       showQR();
-      document.getElementById('dr').onchange=ev=>CFG.docNoRepeat=ev.target.checked;
-      document.getElementById('rv').onchange=ev=>CFG.reveal=ev.target.checked;
-      document.getElementById('ov2').onchange=ev=>CFG.openVote=ev.target.checked;
-      document.getElementById('tm').onchange=ev=>CFG.timer=ev.target.checked;
-      const setW=v=>{CFG.wolves=Math.max(1,v);refreshRoles()};
+      document.getElementById('dr').onchange=ev=>{CFG.docNoRepeat=ev.target.checked;saveCfg()};
+      document.getElementById('rv').onchange=ev=>{CFG.reveal=ev.target.checked;saveCfg()};
+      document.getElementById('ov2').onchange=ev=>{CFG.openVote=ev.target.checked;saveCfg()};
+      document.getElementById('tm').onchange=ev=>{CFG.timer=ev.target.checked;saveCfg()};
+      const setW=v=>{CFG.wolves=Math.min(20,Math.max(1,v));refreshRoles()};
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
-      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
+      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
-      const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
+      const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));saveCfg();document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
       document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin});
       on('tmm',()=>setT(CFG.tmin-1));on('tmp',()=>setT(CFG.tmin+1));
       if(SIM){
@@ -1024,7 +1134,6 @@ function drawHost(){
   if(p==='end'){
     $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button>${dlBtn()}</div><div>${chronView()}</div></div>`;
     on('rm',e=>{e.currentTarget.disabled=true;rematch()});on('dl',downloadChron);
-    on('nw',()=>{if(confirm(T('¿Cerrar la sala para todos los jugadores?')))leave()});
   }
 }
 
@@ -1146,7 +1255,7 @@ function drawView(){
 function drawPlayer(){
   const p=P(me);
   if(!p){if(plLoaded&&S.phase==='lobby')leave(T('La mesa te sacó de la sala.'),true);return}
-  const A=alive(),ph=S.phase,rl=RT(p.role)||{n:'',desc:'',ic:''};
+  const A=alive(),ph=S.phase,rl=RT(p.role)||{n:'',desc:''};
   const deckBtn=CFGR.deck?`<div class="center"><button class="linkb" id="dk">${ic('cards')}${T(showDeck?'Ocultar roles en juego':'Ver roles en juego')}</button></div>${showDeck?deckView():''}`:'';
   const show=h=>{$.innerHTML=h;on('nt',()=>set(ref(db,`rooms/${code}/secret/${me}/note`),null));on('oc',()=>openCard(true));on('cc',()=>openCard(false));on('dk',()=>{showDeck=!showDeck;draw()});bindInfo()};
   /* Vínculos (amantes y los que se sumen): cada tipo se describe en LINKS de engine.js. */
@@ -1723,10 +1832,14 @@ async function rematch(){
   await update(ref(db),u);
 }
 
-/* Limpieza: al crear una sala, la mesa borra hasta 20 salas abandonadas (más de 12 horas sin reiniciarse). */
+/* Limpieza: al crear una sala, la mesa borra hasta 20 salas abandonadas (más de 12 horas sin reiniciarse).
+   Las reglas solo dejan leer de roomIdx esa consulta exacta (salas de más de 12 horas, de a 20 como mucho), así nadie
+   puede ver los códigos de las salas abiertas. Se usa la hora del servidor (con un minuto de margen) para que un reloj
+   adelantado en este dispositivo no haga rechazar la consulta. */
 async function sweep(){
   try{
-    const x=await get(query(ref(db,'roomIdx'),orderByValue(),endAt(Date.now()-OLD),limitToFirst(20)));
+    const off=await new Promise(r=>onValue(ref(db,'.info/serverTimeOffset'),x=>r(+x.val()||0),()=>r(0),{onlyOnce:true}));
+    const x=await get(query(ref(db,'roomIdx'),orderByValue(),endAt(Date.now()+off-OLD-60000),limitToFirst(20)));
     const old=[];x.forEach(c=>{old.push(c.key)});
     for(const c of old)await update(ref(db),{[`rooms/${c}`]:null,[`roomIdx/${c}`]:null}).catch(()=>{});
   }catch(e){}

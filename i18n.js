@@ -554,7 +554,28 @@ const EN={
   'Esperando que alguien la secunde.':'Waiting for someone to second it.','Secundar votación':'Second the vote',
   'Están pidiendo votar contra vos.':'Someone wants to vote against you.','No podés votar: perdiste tu voto.':'You cannot vote: you lost your vote.',
   '¿Eliminar a esta persona?':'Eliminate this person?','Voto registrado. Esperando a los demás.':'Vote saved. Waiting for the others.',
-  'Listo. Esperá el resultado.':'Done. Wait for the result.'
+  'Listo. Esperá el resultado.':'Done. Wait for the result.',
+  /* Indicador de equilibrio */
+  'Equilibrio':'Balance','Bastante parejo':'Fairly even',
+  'Mucha ventaja para los lobos':'Strongly favors the werewolves','Leve ventaja para los lobos':'Slightly favors the werewolves',
+  'Leve ventaja para la aldea':'Slightly favors the village','Mucha ventaja para la aldea':'Strongly favors the village',
+  'Para emparejar: sumá roles de la aldea o quitá un lobo.':'To even it out: add village roles or remove a werewolf.',
+  'Para emparejar: sumá un lobo o un rol del bando de los lobos, o quitá roles de la aldea.':"To even it out: add a werewolf or a werewolves' team role, or remove village roles.",
+  'Calculado para {n} jugadores, el mínimo para este mazo.':'Calculated for {n} players, the minimum for this deck.',
+  'Calculado para los {n} jugadores de la sala.':'Calculated for the {n} players in the room.',
+  'Es una estimación: sirve de guía, no es exacta.':'It is an estimate: use it as a guide, not as an exact measure.',
+  /* Mazos guardados */
+  'Mazos guardados':'Saved decks','Clásico':'Classic','Intermedio':'Intermediate','Caos':'Chaos',
+  '1 lobo':'1 werewolf','{n} lobos':'{n} werewolves','desde {n} jugadores':'{n}+ players',
+  'Usar':'Use','En uso':'In use','Editar':'Edit','Editar {n}':'Edit {n}','Todavía no hay mazos guardados.':'There are no saved decks yet.',
+  'Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.':'Load a deck with one tap: it changes the werewolves and the roles, not the rules. Decks are saved on this device.',
+  'Cambiaste los roles de «{n}».':'You changed the roles of “{n}”.','Guardar los cambios':'Save changes','Guardar como mazo nuevo':'Save as a new deck',
+  'Guardar los roles elegidos como mazo':'Save the chosen roles as a deck','Editar mazo':'Edit deck','Guardar mazo':'Save deck',
+  'Nombre del mazo':'Deck name','Por ejemplo: Clase de 3.º':'For example: Year 9 class',
+  'Roles de este mazo:':'Roles in this deck:','Se guarda con los roles elegidos ahora:':'It will be saved with the roles chosen now:',
+  'Reemplazar sus roles por los elegidos ahora':'Replace its roles with the ones chosen now','Elegidos ahora:':'Chosen now:',
+  'Eliminar mazo':'Delete deck','Ya hay un mazo con ese nombre.':'There is already a deck with that name.',
+  '¿Eliminar el mazo «{n}»? No se puede deshacer.':'Delete the deck “{n}”? This cannot be undone.'
 };
 
 /* Para las pruebas (tests/i18n.test.mjs). */
