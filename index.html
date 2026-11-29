@@ -313,7 +313,7 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction} from
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,fullDeck,minPlayers,balance,balanceLevel} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathChain,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,fullDeck,minPlayers,balance,balanceLevel} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
    mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
 import {LANG,setLang,T,RT,rn,M,Min,otherLang,inLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
@@ -564,9 +564,21 @@ const turnLimit=()=>CFGR.turn?(FAST?Math.min(CFGR.turn,5):CFGR.turn):0;
 function log(t){if(!isHost)return;const l=LOG[LOG.length-1];if(l&&JSON.stringify(l.h)===JSON.stringify(LOGH)&&JSON.stringify(l.t)===JSON.stringify(t))return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
 
 /* ---------- Pantalla encendida y audio (mesa) ---------- */
-let wl=null;
-async function keepAwake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(isHost&&code&&document.visibilityState==='visible')keepAwake()});
+/* Pantalla siempre encendida: la mesa y el proyector mientras estén en una sala; los celulares solo con la partida en curso
+   (en la sala de espera y al final se apagan normalmente, para cuidar la batería). El navegador suelta el bloqueo al
+   cambiar de pestaña o bloquear el teléfono: se vuelve a pedir al volver y, por si el navegador exige un toque, al tocar la pantalla. */
+let wl=null,wlAsk=false;
+const wantAwake=()=>!!code&&(isHost||VIEW||(!!S&&S.phase!=='lobby'&&S.phase!=='end'));
+async function keepAwake(){
+  if(wl||wlAsk||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;
+  wlAsk=true;
+  try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}catch(e){}
+  wlAsk=false;
+  if(wl&&!wantAwake())syncAwake();
+}
+function syncAwake(){if(wantAwake())keepAwake();else if(wl){const w=wl;wl=null;w.release().catch(()=>{})}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncAwake()});
+document.addEventListener('pointerdown',()=>{if(!wl&&wantAwake())keepAwake()},{passive:true});
 /* Los navegadores solo dejan hablar después de un toque del usuario: esto "desbloquea" la voz dentro de ese toque. */
 const unlockAudio=()=>{AMB.init();try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}};
 
@@ -1398,6 +1410,7 @@ function draw(){
     rp.onclick=()=>{if(!talking&&lastSay)say(lastSay)};rptSync();
   }
   VIEW?drawView():isHost?drawHost():drawPlayer();
+  syncAwake();
 }
 
 /* ---------- Modo simulación: bots ----------
@@ -1550,37 +1563,34 @@ async function resumeHost(){
    así primero se anuncia quién murió y recién después dispara.
    Devuelve {all: todos los anuncios, rest: los que faltan anunciar, dead: [{name,text}] de esos que faltan}. */
 async function kill(list,ann){
-  const all=[],q=[...list],H=[];let conv=false,rest=[],dead=[];
-  while(q.length||H.length){
-    /* Primero se resuelven todas las muertes en cadena (amantes incluidos); los disparos esperan su turno. */
-    if(!q.length){
-      const h=H.shift();
-      if(!alive().length)continue;
+  const all=[];let conv=false,rest=[],dead=[];
+  /* El orden (cadena de amantes, luego los disparos) lo decide deathChain en engine.js; acá van Firebase, el narrador y la crónica. */
+  await deathChain(ls(),list,{
+    die:async(p,e)=>{
+      const id=p.id;
+      await put(`players/${id}/alive`,false);
+      if(e.cause==='lynch')await put(`players/${id}/lynched`,true);
+      /* why(nombre) devuelve el mensaje de la muerte; se le suma el rol si la regla de revelar está activa. */
+      const w=e.why||(e.cause==='shot'?n=>mk('shot',{n,s:PL[e.by]?.name}):n=>mk('ldeath',{l:e.link,n}));
+      const tx=[w(p.name,p.g)];
+      if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx.push(mk('was',{r:p.role,g:p.g}))}
+      all.push(...tx);rest.push(...tx);dead.push({name:p.name,text:tx});log(CFGR.reveal?tx:[...tx,mk('wasp',{r:p.role,g:p.g})]);
+    },
+    convert:async(id,r,type)=>{
+      conv=true;
+      await put(`secret/${id}/role`,r);
+      log(mk('lconv',{n:PL[id]?.name,g:PL[id]?.g,r,l:type}));
+      await put(`secret/${id}/note`,[mk('lconvnote',{r,g:PL[id]?.g,l:type}),R[r].pack?mk('packnext'):null].filter(Boolean));
+    },
+    /* Antes de cada disparo se anuncia lo que falta, así primero se sabe quién murió y recién después dispara. */
+    shoot:async h=>{
       if(ann&&rest.length){await ann(rest,dead);rest=[];dead=[]}
       const t=await hunt(h);
-      if(t){AMB.fx('disparo');log(mk('shotlog',{n:h.name,t:PL[t]?.name}));q.push({id:t,why:n=>mk('shot',{n,s:h.name}),cause:'shot'})}
+      if(t){AMB.fx('disparo');log(mk('shotlog',{n:h.name,t:PL[t]?.name}))}
       else log(mk('noshot',{n:h.name}));
-      continue;
+      return t;
     }
-    const {id,why:w,cause}=q.shift(),p=P(id);
-    if(!p||!p.alive)continue;
-    await put(`players/${id}/alive`,false);
-    if(cause==='lynch')await put(`players/${id}/lynched`,true);
-    /* why(nombre) devuelve el mensaje de la muerte; se le suma el rol si la regla de revelar está activa. */
-    const tx=[w(p.name,p.g)];
-    if(CFGR.reveal){await put(`players/${id}/shown`,p.role);tx.push(mk('was',{r:p.role,g:p.g}))}
-    all.push(...tx);rest.push(...tx);dead.push({name:p.name,text:tx});log(CFGR.reveal?tx:[...tx,mk('wasp',{r:p.role,g:p.g})]);
-    for(const fx of partnerEffects(ls(),id)){
-      if(fx.action==='die')q.push({id:fx.id,why:n=>mk('ldeath',{l:fx.type,n}),cause:'link'});
-      else if(fx.action&&fx.action.convert){
-        const r=fx.action.convert;conv=true;
-        await put(`secret/${fx.id}/role`,r);
-        log(mk('lconv',{n:PL[fx.id]?.name,g:PL[fx.id]?.g,r,l:fx.type}));
-        await put(`secret/${fx.id}/note`,[mk('lconvnote',{r,g:PL[fx.id]?.g,l:fx.type}),R[r].pack?mk('packnext'):null].filter(Boolean));
-      }
-    }
-    if(deathAction(p,cause)==='shoot')H.push(p);
-  }
+  });
   if(conv)await syncSecrets();
   return {all,rest,dead};
 }

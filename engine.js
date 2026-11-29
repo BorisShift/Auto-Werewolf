@@ -376,6 +376,42 @@ export function partnerEffects(ps,deadId){
   }));
   return out;
 }
+/* Muertes en cadena: el orden de las muertes, los vínculos y los disparos, sin Firebase ni narrador (la mesa le pasa los efectos en io).
+   ps: jugadores [{id, role, alive, links, ...}]; se copian, no se modifican.  list: muertes iniciales [{id, cause, ...}] (lo demás viaja tal cual a die).
+   Primero se resuelven todas las muertes en cadena (amantes incluidos) y recién después dispara cada Cazador, en orden de muerte.
+   io (todo opcional; puede devolver promesas):
+     die(p, e)              murió p por la entrada e ({cause:'link', link:tipo} o {cause:'shot', by:id} para las de la cadena).
+     convert(id, rol, tipo) un vínculo le cambió el rol a id.
+     shoot(p)               turno de disparo de p: devuelve el id elegido o null.
+   Devuelve {dead: ids en orden, shots: [{by, t}], converted: [{id, role, type}]}. */
+export async function deathChain(ps,list,io={}){
+  const pl=ps.map(p=>({...p})),by=id=>pl.find(p=>p.id===id);
+  const q=[...list],H=[],out={dead:[],shots:[],converted:[]};
+  while(q.length||H.length){
+    if(!q.length){
+      const h=H.shift();
+      if(!pl.some(p=>p.alive))continue;
+      let t=io.shoot?await io.shoot(h):null;
+      if(t&&!by(t)?.alive)t=null;
+      out.shots.push({by:h.id,t});
+      if(t)q.push({id:t,cause:'shot',by:h.id});
+      continue;
+    }
+    const e=q.shift(),p=by(e.id);
+    if(!p||!p.alive)continue;
+    p.alive=false;out.dead.push(p.id);
+    if(io.die)await io.die(p,e);
+    for(const fx of partnerEffects(pl,p.id)){
+      if(fx.action==='die')q.push({id:fx.id,cause:'link',link:fx.type});
+      else if(fx.action&&fx.action.convert){
+        const r=fx.action.convert;by(fx.id).role=r;out.converted.push({id:fx.id,role:r,type:fx.type});
+        if(io.convert)await io.convert(fx.id,r,fx.type);
+      }
+    }
+    if(deathAction(p,e.cause)==='shoot')H.push(p);
+  }
+  return out;
+}
 /* Quiénes más tienen su mismo rol (solo si la ficha tiene know). */
 export const kinOf=(ps,p)=>R[p.role]?.know?ps.filter(x=>x.id!==p.id&&x.role===p.role).map(x=>x.id):[];
 
