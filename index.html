@@ -294,7 +294,7 @@ body.host .msg.tr{font-size:22px}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction,query,orderByValue,endAt,limitToFirst} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
+import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
 import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathAction,partnerEffects,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
@@ -305,18 +305,20 @@ const fbApp=initializeApp({
   databaseURL:"https://werewolf-79fe9-default-rtdb.firebaseio.com",projectId:"werewolf-79fe9",
   storageBucket:"werewolf-79fe9.firebasestorage.app",messagingSenderId:"592082394436",appId:"1:592082394436:web:315c70746291582fa88b11"});
 /* Firebase App Check: certifica que las peticiones vienen de esta app y no de un script que copió la clave pública.
-   1) Consola de Firebase → App Check → Apps → registrá la app web con reCAPTCHA v3 y pegá aquí la "clave del sitio".
+   1) Google Cloud (proyecto werewolf-79fe9) → reCAPTCHA → creá una clave de sitio web, sin casilla de verificación.
+      Consola de Firebase → App Check → Apps → registrá la app web con "reCAPTCHA Enterprise" y ese mismo ID; pegalo también aquí.
+      (reCAPTCHA v3 "Classic", con clave secreta, quedó obsoleto. Enterprise es gratis hasta 10.000 verificaciones por mes.)
    2) Para probar en tu computadora (localhost) con App Check aplicado, abrí la app con ?appcheck: la consola del navegador muestra un "debug token";
       registralo en App Check → Administrar tokens de depuración.
    3) Cuando las métricas de App Check muestren solo solicitudes verificadas, activá "Aplicar" para Realtime Database.
    Mientras APPCHECK_SITE_KEY esté vacía, la app funciona igual pero sin esta protección. */
-const APPCHECK_SITE_KEY='6LcZMDcuAAAAAEB8Vc3TRlkhCDnfD49_4S0aMgbC';
+const APPCHECK_SITE_KEY='6Lc9lzguAAAAAL05n82lafqiaJPmHKar2eNP1hVm';
 /* En la computadora (localhost) App Check queda apagado, salvo con ?appcheck: ahí usa el "debug token" del paso 2.
    (Un debug token sin registrar deja colgada la conexión con la base de datos.) */
 const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 if(APPCHECK_SITE_KEY&&(!LOCAL||/[?&]appcheck(=|&|$)/.test(location.search))){
   if(LOCAL)self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
-  try{initializeAppCheck(fbApp,{provider:new ReCaptchaV3Provider(APPCHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('App Check',e)}
+  try{initializeAppCheck(fbApp,{provider:new ReCaptchaEnterpriseProvider(APPCHECK_SITE_KEY),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('App Check',e)}
 }
 const db=getDatabase(fbApp),auth=getAuth(fbApp);
 /* ?test: cada pestaña es un jugador distinto (para probar en una sola computadora).
