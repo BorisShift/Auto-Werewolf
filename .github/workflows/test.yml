@@ -1,9 +1,11 @@
-# Corre las pruebas del motor (tests/engine.test.mjs) en cada cambio que se sube a GitHub.
-# Si alguna falla, GitHub marca el cambio con una cruz roja y avisa por correo.
+# Corre las pruebas (tests/) en los cambios que NO van a main: otras ramas y pull requests.
+# En main no hace falta: "Publicar en GitHub Pages" (pages.yml) ya corre las mismas pruebas antes de publicar,
+# así cada cambio a main se prueba una sola vez. Si alguna falla, GitHub marca el cambio con una cruz roja y avisa por correo.
 name: Pruebas del motor
 
 on:
   push:
+    branches-ignore: [main]
   pull_request:
 
 jobs:
