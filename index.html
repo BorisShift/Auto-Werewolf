@@ -1481,6 +1481,8 @@ async function hunt(p){
   await put('s',base);
   await say(m);
   await put('s',{...base,key:'hunt'+id+(S.n||0),tl:lim||null});
+  /* Se borra cualquier elección anterior, así nadie puede dejar un disparo "cargado" de antemano. */
+  await put(`players/${id}/shootT`,null);
   await put(`players/${id}/shoot`,true);
   skip=false;let to=false;const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
   await until(()=>PL[id]?.shootT||skip||to);clearTimeout(tt);skip=false;

@@ -47,7 +47,7 @@
         "players": {
           ".read": "auth != null",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('s').child('phase').val() === 'lobby' && (!newData.exists() || (newData.child('alive').val() === true && !newData.child('shoot').exists() && !newData.child('shown').exists() && !newData.child('bot').exists() && !newData.child('spared').exists() && !newData.child('novote').exists() && !newData.child('lynched').exists()))",
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('s').child('phase').val() === 'lobby' && (!newData.exists() || (newData.child('alive').val() === true && !newData.child('shoot').exists() && !newData.child('shootT').exists() && !newData.child('shown').exists() && !newData.child('bot').exists() && !newData.child('spared').exists() && !newData.child('novote').exists() && !newData.child('lynched').exists()))",
             "name": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
             },

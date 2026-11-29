@@ -250,8 +250,9 @@ export const teamOf=p=>p.team||R[p.role]?.team;
 /* Nombre de cada bando, para mostrarlo en pantalla. */
 export const TEAMS={aldea:'Aldea',lobos:'Lobos',solo:'Solitario',neutral:'Neutral'};
 export const WINS={
+  /* Solo para amantes de bandos distintos: si son del mismo bando, ganan con su bando de la forma normal (y Cupido con la aldea). */
   amantes:{prio:10,n:'Los amantes',text:'Los amantes han ganado.',
-    check:A=>A.length===2&&linkOf(A[0],'love')===A[1].id&&linkOf(A[1],'love')===A[0].id},
+    check:A=>A.length===2&&linkOf(A[0],'love')===A[1].id&&linkOf(A[1],'love')===A[0].id&&teamOf(A[0])!==teamOf(A[1])},
   /* Los lobos ganan si queda alguien de la manada y su bando (incluido el Esbirro) es al menos la mitad de los vivos. */
   lobos:{prio:50,n:'Los lobos',text:'Los lobos han ganado.',
     check:A=>{const w=A.filter(p=>teamOf(p)==='lobos').length;return A.some(p=>R[p.role]?.pack)&&w*2>=A.length&&!A.some(p=>teamOf(p)==='solo')}},
