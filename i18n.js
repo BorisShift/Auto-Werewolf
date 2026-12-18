@@ -60,7 +60,8 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const FEM_ES={
   tonto:[['quedás revelado','quedás revelada'],['Quedás revelado','Quedás revelada']],
   asesino:[['Jugás solo','Jugás sola'],['quedás último','quedás última'],['(o solo)','(o sola)']],
-  curtidor:[['Estás harto','Estás harta']]
+  curtidor:[['Estás harto','Estás harta']],
+  mason:[['jugás solo','jugás sola']]
 };
 const fem=(r,pairs)=>{const f=s=>typeof s==='string'?pairs.reduce((x,[a,b])=>x.split(a).join(b),s):s;return {...r,desc:f(r.desc),how:f(r.how),cases:r.cases&&r.cases.map(f)}};
 /* Ficha de un rol con los textos en el idioma actual (la lógica es siempre la de engine.js). */
@@ -75,7 +76,8 @@ export function RT(k){
 /* Nombre de un rol. Con g='f' y en español, la forma femenina cuando el rol nombra a una persona ("Ana era Cazadora").
    Los llamados del narrador y la lista de roles usan el nombre de siempre. */
 const FEM_N={nino:'Niña traviesa',lobo:'Loba',doctor:'Doctora',cazador:'Cazadora',humano:'Humana maldita',alcalde:'Alcaldesa',
-  tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana'};
+  tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana',
+  mason:'Masona',tabernero:'Tabernera',silenciador:'Silenciadora',nino_salvaje:'Niña salvaje'};
 /* Y al revés: un rol que solo tiene nombre femenino, con g='m', va en masculino ("Beto era Brujo"). */
 const MASC_N={bruja:'Brujo'};
 export const rn=(k,g)=>(LANG==='es'&&(g==='f'&&FEM_N[k]||g==='m'&&MASC_N[k]))||RT(k)?.n||k;
@@ -195,6 +197,8 @@ const MSG={
     immune:p=>`${p.n} fue atacad${oa(p.g)}, pero el ataque no le hizo nada.`,
     resisted:p=>`${p.n} resistió el ataque.`,
     resnote:()=>'Esta noche te atacaron, pero resististe.',
+    silenced:p=>`${p.n} perdió su voto para hoy.`,
+    silnote:()=>'Esta noche te silenciaron: hoy no podés votar.',
     shotlog:p=>`${p.n} disparó a ${p.t}.`,
     noshot:p=>`${p.n} no llegó a disparar.`,
     votelog:p=>`Votación contra ${p.t}: a favor ${p.y||0}, en contra ${p.no||0}${p.m?`, sin votar ${p.m}`:''}.${p.out?'':' Se salvó.'}`,
@@ -255,6 +259,8 @@ const MSG={
     immune:p=>`${p.n} was attacked, but the attack did nothing.`,
     resisted:p=>`${p.n} resisted the attack.`,
     resnote:()=>'You were attacked tonight, but you resisted.',
+    silenced:p=>`${p.n} lost ${pr(p.g).p} vote for today.`,
+    silnote:()=>'You were silenced tonight: you cannot vote today.',
     shotlog:p=>`${p.n} shot ${p.t}.`,
     noshot:p=>`${p.n} did not shoot in time.`,
     votelog:p=>`Vote against ${p.t}: ${p.y||0} for, ${p.no||0} against${p.m?`, ${p.m} did not vote`:''}.${p.out?'':` ${cap(pr(p.g).s)} ${pr(p.g).was} spared.`}`,
@@ -301,7 +307,8 @@ const WIN_EN={amantes:'The lovers win.',lobos:'The werewolves win.',aldea:'The v
 const LINKS_EN={
   love:{n:'lover',
     notice:"Cupid's arrows have found their targets. During the day, check your card: if you were chosen, it will show who you are in love with and what role they have.",
-    deathText:n=>`${n} died of a broken heart.`}
+    deathText:n=>`${n} died of a broken heart.`},
+  mentor:{n:'role model'}
 };
 
 /* ---------- Inglés: fichas de rol ----------
@@ -385,6 +392,15 @@ const ROLES_EN={
     how:'Every night you choose two players (not yourself) and discover if they are on the same team.',
     cases:['You do not learn which team they are on, only whether they match.','You consider the Minion part of the village.','The Serial Killer and the Tanner do not share a team with anyone.'],
     night:{call:'Detective',ask:'Choose two players to compare.',lines:['Someone reviews their notes by the light of a lantern.','A magnifying glass shines in the dark.'],chron:t=>`The Detective compared ${t}.`}},
+  mason:{n:'Mason',abbr:'Ms',art:'a',
+    desc:'From the start you know who else has your same role. Up to 3 can play.',
+    how:'You have no night powers, but from the start your card shows who else is a Mason.',
+    cases:['Up to 3 Masons can play in the same game. It is best to include at least 2; if you play alone, you are just a regular villager.','You know for sure that your fellow Masons started on the village team.','If the Troublemaker swaps a Mason, the player who gets the card sees the other Masons and the one who loses it stops seeing them.']},
+  tabernero:{n:'Tavern Keeper',abbr:'TK',
+    desc:'Every night you choose someone and cancel their night action. You cannot repeat a target.',
+    how:'Every night you choose another player to distract at the tavern and cancel their night action.',
+    cases:['If you block a role that investigates (Seer, Apprentice, Detective, Medium or Wolf Seer), they see nothing that night.','If you block a lone killer or the last living werewolf, their attack is cancelled. If there are several werewolves, the attack is only stopped if all the werewolves who voted were blocked.','You cannot choose the same person two nights in a row.','You act after first-night setup roles (Doppelganger, Wolf Dog, Wild Child and Cupid), so you do not block them.'],
+    night:{call:'Tavern Keeper',ask:'Choose who to distract tonight.',lines:['The tavern lights are still on.','Someone buys a round at midnight.'],chron:t=>`The Tavern Keeper blocked ${t}.`}},
   esbirro:{n:'Minion',abbr:'Mn',
     desc:'You know who the werewolves are and you win with them, but you are not a werewolf: you do not attack at night and investigations see you as a villager.',
     how:'You play for the werewolves: from the start your card shows who they are, and you win if they win.',
@@ -394,6 +410,11 @@ const ROLES_EN={
     how:"You are one more werewolf: you attack with the pack. Also, every night you have your own turn to discover someone's exact role.",
     cases:['You cannot investigate your packmates.','The Seer sees you as the Wolf Seer.','Holy water kills you, like any werewolf.'],
     night:{call:'Wolf Seer',ask:'Choose who to investigate.',lines:["A werewolf's eyes see beyond the darkness."],chron:t=>`The Wolf Seer investigated ${t}.`}},
+  silenciador:{n:'Silencer',abbr:'Sl',
+    desc:'You play for the werewolves and every night you take away one player’s vote for the next day.',
+    how:'You play for the werewolves and you know who they are. Every night you choose a player to lose their vote during the next day.',
+    cases:['The silenced player gets a private message at dawn and cannot vote during that day (they get their vote back at nightfall).','You cannot silence the same person two nights in a row.','You are not part of the pack: you do not attack with the werewolves, holy water does not kill you, and if all the werewolves die the village still wins.'],
+    night:{call:'Silencer',ask:'Choose who will lose their vote tomorrow.',lines:['A finger rests on lips in the dark.','Someone will lose their voice at dawn.'],chron:t=>`The Silencer took away ${t}'s vote.`}},
   asesino:{n:'Serial Killer',abbr:'SK',
     desc:'You play alone. Every night you kill someone, and you win if you are the last one standing (or with only one rival). Werewolves cannot kill you.',
     how:'You play alone. Every night you choose a victim.',
@@ -417,6 +438,11 @@ const ROLES_EN={
     how:'On the first night, before anyone else, you choose another player and copy their role.',
     cases:['From then on you are exactly that role, with its team and its powers. The copied person does not find out.','If you copy a werewolf, you join the pack and attack that same night.','If you copy a first-night role that has not acted yet (like Cupid), you also use it that night.',"One-use powers are shared with the original: if one of you uses the Troublemaker's or the Priest's power, the other can no longer use it.",'If you do not choose in time, you stay a Doppelganger, with no powers, and play with the village.'],
     night:{call:'Doppelganger',ask:'Choose who to copy.',lines:['A mirror reflects a face that is not its own.'],chron:t=>`The Doppelganger copied ${t}.`}},
+  nino_salvaje:{n:'Wild Child',abbr:'WC',
+    desc:'On the first night you choose a role model. While they live you are on the village team; if they die, you become a Werewolf.',
+    how:'You start in the village. On the first night you choose another player as your role model. If that person dies, you become a Werewolf.',
+    cases:['While your role model is alive, you play for the village and have no night powers.','If your role model dies (at night, by vote, by shot or by holy water), you secretly become a Werewolf, get a message and hunt with the pack from the next night.','Your role model does not know you chose them.','If you do not choose in time on the first night, you stay in the village for the whole game.'],
+    night:{call:'Wild Child',ask:'Choose your role model.',lines:['A child watches the village from the shadows.','Someone is looking for a role model tonight.'],chron:t=>`The Wild Child chose ${t} as their role model.`}},
   aldeano:{n:'Villager',abbr:'V',art:'a',
     desc:'You have no powers. Your weapon is your vote.',
     how:'You have no night powers. Your strength is in the debate and in your vote.',

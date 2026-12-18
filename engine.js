@@ -36,7 +36,7 @@
    night                acción nocturna:
      order               orden de llamada.  step: turno de otro rol al que se suma (por defecto, el suyo).
      prio                orden de resolución al amanecer (menor primero).
-     effect              al amanecer: 'kill' | 'protect' | 'guard' | 'block' | 'swap'.
+     effect              al amanecer: 'kill' | 'protect' | 'guard' | 'block' | 'swap' | 'silence'.
                          en el momento: 'inspect' (investigar) | 'compare' (¿mismo bando?) | 'link' (vínculo) |
                          'choose' (elegir entre options) | 'copy' (copiar el rol de alguien) | 'witch' (pociones de la Bruja).
      options             para 'choose': [{id, label, role}]; elegir la opción convierte al jugador en ese rol.
@@ -170,6 +170,19 @@ export const R={
     night:{order:5.4,prio:40,pick:2,effect:'compare',call:'Detective',ask:'Elegí a dos jugadores para comparar.',
       lines:['Alguien repasa sus notas a la luz de un farol.','Una lupa brilla en la oscuridad.'],
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🕵️ El Detective comparó a ${t}.`}},
+  mason:{n:'Masón',
+    abbr:"Ms",how:"No tenés poderes nocturnos, pero desde el inicio ves en tu carta quiénes más son Masones.",
+    cases:["Pueden jugar hasta 3 Masones en la misma partida. Conviene poner al menos 2; si jugás solo, sos un aldeano más.", "Sabés con certeza que tus compañeros Masones empezaron en la aldea.", "Si el Niño travieso intercambia a un Masón, quien recibe la carta pasa a ver a los demás Masones y quien la pierde deja de verlos."],
+   team:'aldea',w:2,max:3,know:true,
+    desc:'Sabés desde el inicio quiénes más tienen tu mismo rol. Pueden jugar hasta 3.'},
+  tabernero:{n:'Tabernero',
+    abbr:"Tb",how:"Cada noche elegís a otro jugador para distraerlo en la taberna y anular su acción nocturna.",
+    cases:["Si bloqueás a un rol que investiga (Vidente, Aprendiz, Detective, Médium o Lobo vidente), esa noche no ve nada.", "Si bloqueás a un asesino solitario o al último lobo con vida, su ataque se anula. Si hay varios lobos, el ataque solo se frena si todos los lobos que votaron fueron bloqueados.", "No podés elegir a la misma persona dos noches seguidas.", "Actuás después de los roles de primera noche (Doble, Perro lobo, Niño salvaje y Cupido), así que no los bloqueás."],
+   team:'aldea',w:3,
+    desc:'Cada noche elegís a alguien y anulás su acción nocturna. No podés repetir objetivo.',
+    night:{order:1.5,prio:1,effect:'block',call:'Tabernero',ask:'Elegí a quién distraer esta noche.',
+      lines:['Las luces de la taberna siguen encendidas.','Alguien invita una ronda a medianoche.'],
+      targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.last&&x.id===c.last)),chron:t=>`🍺 El Tabernero bloqueó a ${t}.`}},
   /* ----- Lobos ----- */
   esbirro:{n:'Esbirro',
     abbr:"E",how:"Jugás para los lobos: desde el principio ves en tu carta quiénes son, y ganás si ganan ellos.",
@@ -184,6 +197,14 @@ export const R={
     night:{order:3.3,prio:40,effect:'inspect',reveal:'role',call:'Lobo vidente',ask:'Elegí a quién investigar.',
       lines:['Unos ojos de lobo ven más allá de la oscuridad.'],
       targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.mates||[]).includes(x.id)),chron:t=>`👁️ El Lobo vidente investigó a ${t}.`}},
+  silenciador:{n:'Silenciador',
+    abbr:"Si",how:"Jugás para los lobos y sabés quiénes son. Cada noche elegís a un jugador para dejarlo sin voto durante el día siguiente.",
+    cases:["La persona silenciada recibe un aviso privado al amanecer y no puede votar en las votaciones de ese día (al anochecer recupera su voto).", "No podés silenciar a la misma persona dos noches seguidas.", "No sos parte de la manada: no atacás con los lobos, el agua bendita no te mata y si mueren todos los lobos la aldea gana igual."],
+   team:'lobos',w:-4,seesPack:true,
+    desc:'Jugás para los lobos y cada noche dejás sin voto a un jugador durante el día siguiente.',
+    night:{order:4.5,prio:15,effect:'silence',call:'Silenciador',ask:'Elegí a quién dejar sin voto mañana.',
+      lines:['Un dedo se apoya sobre los labios en la oscuridad.','Alguien perderá su voz al amanecer.'],
+      targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.last&&x.id===c.last)),chron:t=>`🤫 El Silenciador dejó sin voto a ${t}.`}},
   /* ----- Solitarios y bandos propios ----- */
   asesino:{n:'Asesino en serie',
     abbr:"AS",how:"Jugás solo. Cada noche elegís a una víctima.",
@@ -218,6 +239,14 @@ export const R={
     night:{order:0.4,first:true,effect:'copy',call:'Doble',ask:'Elegí a quién copiar.',
       lines:['Un espejo refleja una cara que no es la suya.'],
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🪞 El Doble copió a ${t}.`}},
+  nino_salvaje:{n:'Niño salvaje',lobbyGroup:'variable',
+    abbr:"NS",how:"Empezás en la aldea. La primera noche elegís a otro jugador como tu modelo a seguir. Si esa persona muere, te convertís en Lobo.",
+    cases:["Mientras tu modelo siga con vida, jugás para la aldea y no tenés poderes nocturnos.", "Si tu modelo muere (de noche, por votación, disparo o agua bendita), te convertís en Lobo en secreto, recibís un aviso y cazás con la manada desde la noche siguiente.", "Tu modelo no sabe que lo elegiste.", "Si no elegís a tiempo la primera noche, seguís en la aldea toda la partida."],
+   team:'aldea',w:-3,
+    desc:'La primera noche elegís un modelo a seguir. Mientras viva sos de la aldea; si muere, te convertís en Lobo.',
+    night:{order:0.8,first:true,effect:'link',link:'mentor',call:'Niño salvaje',ask:'Elegí a tu modelo a seguir.',
+      lines:['Un niño observa al pueblo desde las sombras.','Alguien busca a quién seguir esta noche.'],
+      targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🐾 El Niño salvaje eligió como modelo a ${t}.`}},
   /* ----- Base ----- */
   aldeano:{n:'Aldeano',
     abbr:"A",how:"No tenés poderes nocturnos. Tu fuerza está en el debate y en tu voto.",
@@ -238,7 +267,8 @@ export const R={
 export const LINKS={
   love:{n:'amante',mutual:true,showRole:true,onPartnerDeath:'die',
     notice:'Las flechas de Cupido ya encontraron su destino. Durante el día, revisen su carta: si fueron elegidos, ahí van a ver de quién están enamorados y qué rol tiene.',
-    deathText:n=>`${n} murió de amor.`}
+    deathText:n=>`${n} murió de amor.`},
+  mentor:{n:'modelo',mutual:false,showRole:false,onPartnerDeath:{convert:'lobo'}}
 };
 export const linkOf=(p,type)=>p&&p.links?p.links[type]:undefined;
 
@@ -351,14 +381,15 @@ export const H={
     s.deadSet.add(t);s.dead.push({id:t,by:e.by});
   },
   inspect:()=>{},
-  block:()=>{}
+  block:()=>{},
+  silence:(e,s)=>{if(e.t in s.roles)s.silenced.add(e.t)}
 };
 /* q: cola de la noche.  roles: {id: rol} de los vivos.  hits: ataques recibidos en noches anteriores (para lives).
-   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos y el nuevo mapa de golpes. */
+   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos, silenciados y el nuevo mapa de golpes. */
 export function resolveNight(q,roles,hits={}){
-  const s={roles:{...roles},shield:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[]};
+  const s={roles:{...roles},shield:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[],silenced:new Set()};
   [...q].sort((a,b)=>(a.prio||0)-(b.prio||0)).forEach(e=>{if(H[e.type])H[e.type](e,s)});
-  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,hits:s.hits};
+  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,silenced:[...s.silenced].filter(id=>!s.deadSet.has(id)),hits:s.hits};
 }
 
 /* ---------- Muertes ---------- */

@@ -1320,7 +1320,7 @@ function drawPlayer(){
         if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">${T('Usar la poción de vida en {n}',{n:nm(v)})}</button>`;
         extra+=`<button class="btn alt" id="no">${T('No usar pociones')}</button>`;
       }
-      if(CFGR.docNoRepeat&&p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=T(' Esta noche no podés repetir a {n}.',{n:nm(p.last)});
+      if(p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=T(' Esta noche no podés repetir a {n}.',{n:nm(p.last)});
       if(nc.pick===2){opts=opts.filter(x=>x.id!==sel[0]);if(sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(sel[0])})}
       /* La manada ve en vivo el voto de cada integrante y puede cambiar el suyo hasta coincidir. */
       if(grp&&(p.mates||[]).length){
@@ -1582,7 +1582,7 @@ async function kill(list,ann){
     },
     convert:async(id,r,type)=>{
       conv=true;
-      await put(`secret/${id}/role`,r);
+      await update(ref(db),{[`rooms/${code}/secret/${id}/role`]:r,[`rooms/${code}/secret/${id}/links/${type}`]:null,[`rooms/${code}/secret/${id}/linksAt/${type}`]:null});
       log(mk('lconv',{n:PL[id]?.name,g:PL[id]?.g,r,l:type}));
       await put(`secret/${id}/note`,[mk('lconvnote',{r,g:PL[id]?.g,l:type}),R[r].pack?mk('packnext'):null].filter(Boolean));
     },
@@ -1662,7 +1662,7 @@ async function runStep(N,k,q){
       const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
       if(isBlocked(q,ids)){
         log(mk('blocked',{r:k}));
-        if(eff==='inspect')infos.push([ids[0],mk('blind')]);
+        if(eff==='inspect'||eff==='compare')infos.push([ids[0],mk('blind')]);
         continue;
       }
       if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(mk('idle',{r:k}));continue}
@@ -1720,6 +1720,12 @@ async function night(N){
   const ck=()=>put('mem/night',{N,q,done:[...done]});
   LOGH=mk('h',{p:'night',n:N});
   if(!sv0){
+    const prevSil=arr(MEM.silenced);
+    if(prevSil.length){
+      const cu={[`rooms/${code}/mem/silenced`]:null};
+      prevSil.forEach(id=>{if(PL[id]&&!PL[id].spared)cu[`rooms/${code}/players/${id}/novote`]=null});
+      await update(ref(db),cu);
+    }
     await put('pack',null);await ck();
     const nl=mk('line',{g:'night',i:pickI(lines().night)});AMB.fx('anochecer');
     await put('s',{phase:'night',n:N,msg:nl});await say(nl);await nap(1200);
@@ -1741,7 +1747,8 @@ async function night(N){
   /* Resolución pura (engine.js) y aplicación de sus resultados. */
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,MEM.hits||{});
   const lastMap={};q.filter(e=>e.by&&typeof e.t==='string').forEach(e=>(e.who||[]).forEach(id=>{lastMap[id]=e.t}));
-  const u={[`rooms/${code}/mem/last`]:lastMap,[`rooms/${code}/mem/hits`]:s.hits};
+  const u={[`rooms/${code}/mem/last`]:lastMap,[`rooms/${code}/mem/hits`]:s.hits,[`rooms/${code}/mem/silenced`]:s.silenced.length?s.silenced:null};
+  s.silenced.forEach(id=>{if(PL[id])u[`rooms/${code}/players/${id}/novote`]=true});
   q.filter(e=>R[e.by]?.night?.once&&!e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}`]=true);
   q.filter(e=>e.type==='used'&&e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}/${e.charge}`]=true);
   Object.entries(s.roles).forEach(([id,r])=>{if(roles[id]!==r)u[`rooms/${code}/secret/${id}/role`]=r});
@@ -1759,6 +1766,7 @@ async function night(N){
   s.saved.filter(id=>!s.guarded.some(([t])=>t===id)).forEach(id=>log(mk('protected',{n:PL[id].name})));
   for(const id of s.immune)log(mk('immune',{n:PL[id].name,g:PL[id].g}));
   for(const id of s.resisted){log(mk('resisted',{n:PL[id].name}));await put(`secret/${id}/note`,mk('resnote'))}
+  for(const id of s.silenced){log(mk('silenced',{n:PL[id].name,g:PL[id].g}));if(!s.swaps.some(p=>p.includes(id))&&!s.converted.includes(id))await put(`secret/${id}/note`,mk('silnote'))}
   /* Pantalla de muertes: la primera con la frase del amanecer; si el Cazador dispara, otra después con lo que provocó. */
   let first=true;
   const ann=async(tx,d)=>{await showDeaths(d,[first?pick(lines().dead):'',...tx],!first);first=false};
