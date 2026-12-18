@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R,LINKS,WINS,specials,maxCopies,actsIn,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,
   deathAction,partnerEffects,deathChain,kinOf,DAYFX,winner,voteWeight,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,weight,balance,
-  stepCfg,validChoice,fullDeck,minPlayers,balanceLevel} from '../engine.js';
+  stepCfg,validChoice,fullDeck,minPlayers,balanceLevel,encodeDeck,parseDeck} from '../engine.js';
 
 const p=(id,role,alive=true,extra={})=>({id,role,alive,...extra});
 const fixed=v=>()=>v;
@@ -619,4 +619,63 @@ test('deathChain: si linchan al Curtidor, su amante Cazador no dispara', async (
   assert.deepEqual(r.dead,['t','h']);
   assert.equal(shotCalled,false);
   assert.deepEqual(r.shots,[]);
+});
+
+test('Masón: hasta 3 copias y se conocen entre sí', ()=>{
+  assert.equal(maxCopies('mason'),3);
+  assert.equal(setupIssue(7,1,['mason','mason','mason']),null);
+  assert.deepEqual(setupIssue(8,1,['mason','mason','mason','mason']),{c:'max',r:'mason',m:3});
+  const ps=[p('a','mason'),p('b','mason'),p('c','aldeano')];
+  assert.deepEqual(kinOf(ps,ps[0]),['b']);
+  assert.deepEqual(kinOf(ps,ps[1]),['a']);
+});
+
+test('Tabernero: bloquea acciones posteriores y no puede repetir objetivo', ()=>{
+  const A=[p('t','tabernero'),p('w','lobo'),p('v','vidente')];
+  assert.deepEqual(nightSteps(new Set(['doble','cupido','tabernero','lobo','vidente']),1),['doble','cupido','tabernero','lobo','vidente']);
+  assert.deepEqual(R.tabernero.night.targets('t',A,{last:'w'}).map(x=>x.id),['v']);
+  const q=[{type:'block',t:'w',prio:1,by:'tabernero',who:['t']}];
+  assert.ok(isBlocked(q,['w']));
+  assert.ok(!isBlocked(q,['w','v']));
+});
+
+test('Niño salvaje: al morir su modelo se convierte en Lobo', async ()=>{
+  const ps=[p('ns','nino_salvaje',true,{links:{mentor:'m'}}),p('m','aldeano'),p('w','lobo'),p('v','aldeano')];
+  assert.equal(nightSteps(new Set(['doble','nino_salvaje','cupido','lobo']),1)[1],'nino_salvaje');
+  assert.deepEqual(nightSteps(new Set(['nino_salvaje','lobo']),2),['lobo']);
+  const r=await deathChain(ps,[{id:'m',cause:'night'}]);
+  assert.deepEqual(r.dead,['m']);
+  assert.deepEqual(r.converted,[{id:'ns',role:'lobo',type:'mentor'}]);
+});
+
+test('Silenciador: deja sin voto a un vivo, no repite y no bloquea victoria de la aldea', ()=>{
+  const A=[p('s','silenciador'),p('a','aldeano'),p('b','aldeano')];
+  assert.deepEqual(R.silenciador.night.targets('s',A,{last:'a'}).map(x=>x.id),['b']);
+  const res=resolveNight([
+    {type:'silence',t:'a',prio:15,by:'silenciador',who:['s']},
+    {type:'silence',t:'b',prio:15,by:'silenciador',who:['s']},
+    {type:'kill',t:'b',prio:30,by:'lobo',who:['w']}
+  ],{s:'silenciador',a:'aldeano',b:'aldeano',w:'lobo'});
+  assert.deepEqual(res.silenced,['a']);
+  assert.equal(winner([p('s','silenciador'),p('a','aldeano'),p('b','aldeano')]),'aldea');
+  assert.equal(DAYFX.holy(p('c','cura'),p('s','silenciador')).dies,'c');
+});
+
+test('deathChain: un Cazador retirado por abandono no dispara', async ()=>{
+  const ps=[p('h','cazador'),p('w','lobo'),p('v','aldeano')];
+  let shotCalled=false;
+  const r=await deathChain(ps,[{id:'h',cause:'drop'}],{shoot:()=>{shotCalled=true;return 'w'}});
+  assert.deepEqual(r.dead,['h']);
+  assert.equal(shotCalled,false);
+  assert.deepEqual(r.shots,[]);
+});
+
+test('encodeDeck y parseDeck: codifican y validan mazos compartidos', ()=>{
+  const s=encodeDeck(2,{vidente:1,doctor:1,mason:3,inventado:2},'Clase 3B');
+  assert.equal(s,'2.doctor,vidente,mason:3~Clase 3B');
+  assert.deepEqual(parseDeck(s),{wolves:2,roles:{doctor:1,vidente:1,mason:3},name:'Clase 3B'});
+  assert.deepEqual(parseDeck('1.'),{wolves:1,roles:{},name:''});
+  assert.deepEqual(parseDeck('2.mason:9,inventado:1'),{wolves:2,roles:{mason:3},name:''});
+  assert.equal(parseDeck('0.vidente'),null);
+  assert.equal(parseDeck('abc'),null);
 });
