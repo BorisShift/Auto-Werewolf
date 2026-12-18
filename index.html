@@ -533,7 +533,7 @@ const genSw=(lbl=true)=>`<div class="gsw">${lbl?`<span>${T('El narrador me nombr
 /* Tocar la opción elegida la deja sin elegir. En la sala de espera se guarda también en la sala. */
 function pickGender(k){
   const g=myG()===k?'':k;GEN=g;try{localStorage.setItem('aw-trato',g)}catch(e){}
-  document.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===g)));
+  document.querySelectorAll('button[data-g]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===g)));
   if(code&&!isHost&&PL[me]&&S?.phase==='lobby')set(ref(db,`rooms/${code}/players/${me}/g`),g||null).catch(()=>{});
 }
 function genderSheet(){
@@ -936,7 +936,7 @@ function roleCard(k){
 }
 function rolesPicker(){
   return `<div class="card" id="rp"><div class="rphead"><h2>${T('Roles')}</h2><p class="sub" id="rsum"></p></div><div class="bal" id="bal"></div>
-  ${roleGroups().map(g=>`<details class="rsec" data-g="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
+  ${roleGroups().map(g=>`<details class="rsec" data-rg="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
     ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>${T('Lobos comunes')}</b><p>${esc(RT('lobo').desc)} <button class="more" data-info="lobo">${T('Ver reglas')}</button></p></div><span class="step"><button id="wm" aria-label="${T('Un lobo menos')}">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="${T('Un lobo más')}">+</button></span></div>`:''}
     <div class="rgrid">${g.ks.map(roleCard).join('')}</div></details>`).join('')}
   <p class="sub">${T('Los lugares que sobran se completan con')} <button class="more" data-info="aldeano">${T('Aldeanos')}</button>.</p></div>`;
@@ -1041,7 +1041,7 @@ function bindRoles(){
     const c=ev.target.closest('.rc');
     if(c&&maxCopies(c.dataset.r)===1){const k=c.dataset.r;CFG.roles[k]=CFG.roles[k]?0:1;refreshRoles()}
   });
-  rp.querySelectorAll('.rsec').forEach(d=>d.addEventListener('toggle',()=>{openGroups[d.dataset.g]=d.open}));
+  rp.querySelectorAll('.rsec').forEach(d=>d.addEventListener('toggle',()=>{openGroups[d.dataset.rg]=d.open}));
   refreshRoles();
 }
 const stepper=(id,label,val,hint='')=>`<div class="set"><span class="ot"><b>${label}</b>${hint?`<small>${hint}</small>`:''}</span><span class="step"><button id="${id}m" aria-label="${T('Menos')}">−</button><b id="${id}v">${val}</b><button id="${id}p" aria-label="${T('Más')}">+</button></span></div>`;
@@ -1876,7 +1876,7 @@ async function sweep(){
 document.getElementById('lv').onclick=()=>{if(confirm(T(isHost?'¿Cerrar la sala para todos los jugadores?':'¿Salir de la sala?')))leave()};
 /* Idioma: lo elige cada dispositivo (inicio, barra superior o tarjeta del narrador) y se redibuja todo en el acto. */
 document.getElementById('lg').onclick=()=>switchLang(LANG==='es'?'en':'es');
-document.addEventListener('click',e=>{const g=e.target.closest('[data-g]');if(g){e.preventDefault();pickGender(g.dataset.g);return}if(e.target.closest('[data-gq]')){e.preventDefault();genderSheet();return}const b=e.target.closest('[data-lang]');if(b){e.preventDefault();switchLang(b.dataset.lang)}});
+document.addEventListener('click',e=>{const g=e.target.closest('button[data-g]');if(g){e.preventDefault();pickGender(g.dataset.g);return}if(e.target.closest('[data-gq]')){e.preventDefault();genderSheet();return}const b=e.target.closest('[data-lang]');if(b){e.preventDefault();switchLang(b.dataset.lang)}});
 /* Subtítulos de traducción: se guardan en este celular y se redibuja la pantalla para mostrarlos u ocultarlos. */
 document.addEventListener('change',e=>{if(!e.target.matches('[data-bil]'))return;BIL=e.target.checked;try{localStorage.setItem('aw-bil',BIL?'1':'0')}catch(err){}if(code&&S)draw()});
 function switchLang(l){
