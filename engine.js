@@ -389,6 +389,8 @@ export async function deathChain(ps,list,io={}){
   const q=[...list],H=[],out={dead:[],shots:[],converted:[]};
   while(q.length||H.length){
     if(!q.length){
+      const w=winner(pl);
+      if(w&&(R[w]?.win?.prio??20)<10)break;
       const h=H.shift();
       if(!pl.some(p=>p.alive))continue;
       let t=io.shoot?await io.shoot(h):null;
@@ -399,7 +401,7 @@ export async function deathChain(ps,list,io={}){
     }
     const e=q.shift(),p=by(e.id);
     if(!p||!p.alive)continue;
-    p.alive=false;out.dead.push(p.id);
+    p.alive=false;if(e.cause==='lynch')p.lynched=true;out.dead.push(p.id);
     if(io.die)await io.die(p,e);
     for(const fx of partnerEffects(pl,p.id)){
       if(fx.action==='die')q.push({id:fx.id,cause:'link',link:fx.type});

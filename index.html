@@ -466,7 +466,7 @@ const AMB=(()=>{
    reveal, chron  roles de todos y crónica completa: se publican al terminar.
    No hay índice público de salas: cada mesa recuerda en su dispositivo las que creó y borra las abandonadas (sweep). */
 let code=null,me=null,isHost=false,S=null,PL={},SEC={},ACT={},DACT={},REV={},MEM={},SUS={},PACK={},CFGR={},CHRON=null,VOTE=null;
-let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,packSub=false,balSub=false,VRAW=null,BAL={},susTxt='',memLoaded=false,showDeck=false;
+let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,secLoaded=false,cfgLoaded=false,packSub=false,balSub=false,VRAW=null,BAL={},susTxt='',memLoaded=false,showDeck=false;
 /* pre = texto que el narrador todavía tiene que decir al empezar el día ('' si ya lo dijo, null si no hay nada preparado). */
 let pre=null,dayEnd=null,timerSaid=0,tickSaid=0,resAnim=0,resSeen=0,LOG=[],LOGH='',stepSeen={};
 const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,reveal:false,openVote:false};
@@ -670,10 +670,10 @@ function listen(){
   /* Votos secretos: cada voto va a ballots/{uid} con el "at" de la votación. Solo lo leen quien votó y la mesa;
      con la regla de votación a la vista, todos. VOTE.votes se arma acá juntando los votos de la votación actual. */
   const mergeVote=()=>{VOTE=VRAW?{...VRAW,votes:Object.fromEntries(Object.entries(BAL).filter(([,x])=>x&&x.at===VRAW.at).map(([id,x])=>[id,x.v]))}:null};
-  const allBal=()=>{if(balSub)return;balSub=true;onValue(ref(db,b+'/ballots'),x=>{BAL=x.val()||{};mergeVote();draw();ping()},()=>{balSub=false})};
-  L('/cfg',x=>{CFGR=x.val()||{};if(CFGR.openVote&&!isHost)allBal();draw()});
+  const allBal=()=>{if(balSub)return;balSub=true;onValue(ref(db,b+'/ballots'),x=>{BAL=x.val()||{};mergeVote();draw();ping()},()=>{balSub=false;BAL={};mergeVote();draw()})};
+  L('/cfg',x=>{CFGR=x.val()||{};cfgLoaded=true;if(CFGR.openVote&&!isHost)allBal();draw()});
   if(isHost){
-    L('/secret',x=>{SEC=x.val()||{};draw();ping()});
+    L('/secret',x=>{SEC=x.val()||{};secLoaded=true;draw();ping()});
     L('/act',x=>{ACT=x.val()||{};ping()});
     L('/dact',x=>{DACT=x.val()||{};ping()});
     L('/mem',x=>{MEM=x.val()||{};memLoaded=true;ping()});
@@ -1123,12 +1123,12 @@ function drawHost(){
     on('sk',()=>{skip=true;ping()});return;
   }
   if(p==='day'){
-    const A=alive(),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
-    const off=A.filter(x=>x.online===false).length;
+    const A=alive(),V=A.filter(x=>!x.novote),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
+    const off=V.filter(x=>x.online===false).length;
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
     <div class="cols"><div>
     ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:A.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
+    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
     ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}<button class="btn" id="zz" ${VOTE||S.hunt?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button>
     </div><div>
@@ -1246,11 +1246,11 @@ function drawView(){
   }
   if(p==='night'){$.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}`;return}
   if(p==='day'){
-    const nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
+    const V=A.filter(x=>!x.novote),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
     <div class="cols"><div>
     ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:A.length})}</p><div class="bar"><i style="width:${100*nv/A.length}%"></i></div>${liveVotes()}`:''}</div>`:''}
+    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}</p><div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}`:''}</div>`:''}
     ${voteBars()}${S.hunt?turnBar():''}
     </div><div>
     <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>
@@ -1330,7 +1330,7 @@ function drawPlayer(){
       if(nc.optional)extra+=`<button class="btn" id="no">${T('No hacer nada')}</button>`;
       else if(!opts.length&&nc.effect!=='witch'){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
       grid(sub,opts,extra,grp&&done?ACT[me].t:null);
-      const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
+      const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(grp&&rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
         const t=b.dataset.t;
         if(nc.pick===2){if(!sel.length){sel=[t];draw()}else{const a=[sel[0],t];sel=[];act(a)}}
@@ -1396,9 +1396,9 @@ function draw(){
   if(!code||!S)return;
   const PHN={lobby:T('En espera'),roles:T('Reparto'),night:T('Noche {n}',{n:S.n||1}),day:T('Día {n}',{n:S.n||1}),end:T('Final')},me0=!isHost&&PL[me];
   document.getElementById('hm').innerHTML=`<span class="pill">${T('Sala {c}',{c:code})}</span><span class="pill ac">${PHN[S.phase]||''}</span>${me0?`<span class="pill nm">${esc(me0.name)}</span>`:''}`;
-  /* Al cambiar de turno o de fase se descartan selecciones a medias. */
+  /* Al cambiar de turno o de fase se descartan selecciones a medias; al volver al lobby o reparto se reinician los relojes de turno. */
   const k=S.phase+'|'+(S.n||0)+'|'+(S.key||'');
-  if(k!==lastK){lastK=k;sel=[];picking=false;dayPick=false}
+  if(k!==lastK){lastK=k;sel=[];picking=false;dayPick=false;if(S.phase==='lobby'||S.phase==='roles')stepSeen={}}
   document.body.dataset.ph=S.phase==='day'?'day':'night';clean();
   document.body.classList.toggle('host',isHost||VIEW);document.body.classList.toggle('view',VIEW);
   if(isHost){
@@ -1460,7 +1460,7 @@ function botTick(){
       const nc=stepCfg(b.role,S.step);
       if(nc&&!(nc.once&&b.used)&&!exhausted(nc,b.spent)){
         if(ACT[b.id]?.key===S.key)return;
-        later('a'+S.key+b.id,()=>{if(!S||S.key===undefined)return;const v=botChoice(b);bput(`act/${b.id}`,{key:S.key,t:v});if(R[b.role].pack)bput(`pack/${b.id}`,{key:S.key,t:v})});
+        later('a'+S.key+b.id,()=>{if(!S||S.key===undefined)return;const v=botChoice(b);bput(`act/${b.id}`,{key:S.key,t:v});if(nc.group&&R[b.role].pack)bput(`pack/${b.id}`,{key:S.key,t:v})});
       }else if(!(SUS[b.id]||{})[S.key]){
         later('s'+S.key+b.id,()=>{const t=pick(A.filter(x=>x.id!==b.id));if(t&&S.key)bput(`sus/${b.id}/${S.key}`,t.id)});
       }
@@ -1503,7 +1503,7 @@ async function syncSecrets(){
     u[b+'spent']=U[x.role]&&typeof U[x.role]==='object'?U[x.role]:null;
     /* Quien ve a la manada sin ser parte (Esbirro). */
     u[b+'wolves']=R[x.role]?.seesPack?(pk.length?pk:null):null;
-    u[b+'last']=LA[x.role]||null;
+    u[b+'last']=LA[x.id]||LA[x.role]||null;
   });
   await update(ref(db),u);
 }
@@ -1544,16 +1544,20 @@ async function loop(N,msg){
 }
 
 async function resumeHost(){
-  await until(()=>S&&Object.keys(PL).length&&memLoaded);
+  await until(()=>S&&Object.keys(PL).length&&memLoaded&&secLoaded&&cfgLoaded);
   await sleep(800);
-  /* Un disparo del Cazador a medias no se puede retomar: se limpia para que su pantalla no quede trabada. */
-  const u={};ls().forEach(x=>{if(x.shoot||x.shootT){u[`rooms/${code}/players/${x.id}/shoot`]=null;u[`rooms/${code}/players/${x.id}/shootT`]=null}});
+  /* Un disparo del Cazador o un aviso nocturno a medias no se pueden retomar: se limpian para que ninguna pantalla quede trabada. */
+  const u={};ls().forEach(x=>{
+    if(x.shoot||x.shootT){u[`rooms/${code}/players/${x.id}/shoot`]=null;u[`rooms/${code}/players/${x.id}/shootT`]=null}
+    if(x.info)u[`rooms/${code}/secret/${x.id}/info`]=null;
+    if(x.victim)u[`rooms/${code}/secret/${x.id}/victim`]=null;
+  });
   if(Object.keys(u).length)await update(ref(db),u);
   susTxt=S.sus||'';LOG=arr(MEM.log);
   const p=S.phase,n=S.n||1;
   if(p==='roles'){await until(()=>ls().every(x=>x.ready));loop(1,null)}
-  /* Noche: si el amanecer ya se resolvió, se pasa al día; si no, night() retoma desde el último turno terminado. */
-  else if(p==='night'){const rs=MEM.night?MEM.night.resolved:(S.msg&&S.msg.k==='dawn0');loop(n,rs?mk('dawn1'):null)}
+  /* Noche: si el amanecer ya se resolvió por completo, se pasa al día; si no, night() retoma desde el último turno terminado. */
+  else if(p==='night'){const rs=!!(MEM.night&&MEM.night.resolved);loop(n,rs?mk('dawn1'):null)}
   else if(p==='day')loop(n,S.msg);
 }
 
@@ -1632,11 +1636,13 @@ async function runStep(N,k,q){
   const open=mk('open',{r:k}),close=mk('close',{r:k});
   const lim=live.length?turnLimit():0;let notice=null;
   let to=false;
-  await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
-  const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
+  /* Primero el narrador llama al rol; recién cuando termina de hablar se abre la grilla y empieza a correr el tiempo límite. */
+  await put('s',{phase:'night',n:N,msg:open});
   if(R[k].pack){AMB.howl();await nap(1400)}
   const rl=RT(k).night.lines;
   await say([rl&&rl.length?pick(rl):'',open]);
+  await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
+  const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
   if(live.length){
     skip=false;let tm=0;
     /* Solo cuentan las elecciones válidas (validChoice en engine.js): una trampa se ignora como si no hubiera elegido. */
@@ -1650,7 +1656,7 @@ async function runStep(N,k,q){
     clearTimeout(tm);skip=false;
     const acted=live.filter(okAct);
     if(!acted.length)log(mk('noact',{r:k}));
-    const infos=[];
+    const infos=[],usedOnce=new Set(),spentLocal={};
     for(const unit of grp?(acted.length?[acted]:[]):acted.map(a=>[a])){
       const ids=unit.map(x=>x.id),eff=r.effect;
       const t=grp?tally(unit.map(x=>ACT[x.id].t)):ACT[ids[0]].t;
@@ -1660,7 +1666,7 @@ async function runStep(N,k,q){
         continue;
       }
       if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(mk('idle',{r:k}));continue}
-      if(r.once)q.push({type:'used',by:k});
+      if(r.once){if(usedOnce.has(k)){log(mk('idle',{r:k}));continue}usedOnce.add(k);q.push({type:'used',by:k})}
       if(eff==='link'){
         /* Dos objetivos: quedan vinculados entre sí. Uno: quien actúa queda vinculado a su objetivo. */
         const L=LINKS[r.link],[a,b]=Array.isArray(t)?t:[ids[0],t],u={};
@@ -1685,11 +1691,11 @@ async function runStep(N,k,q){
         const tp=P(t);
         if(tp){log([mk('chron',{r:k,t:[tp.name]}),mk('nowis',{r:tp.role,g:PL[ids[0]]?.g})]);await setRole(ids[0],tp.role,mk('copied',{n:tp.name,g:PL[ids[0]]?.g,r:tp.role}))}
       }else if(eff==='witch'){
-        /* Bruja: 'heal' = poción de vida sobre la víctima; un id = poción de muerte sobre esa persona. Cada poción, una vez. */
-        const sp=(MEM.used||{})[unit[0].role]||{},vic=(SEC[ids[0]]||{}).victim;
+        /* Bruja: 'heal' = poción de vida sobre la víctima; un id = poción de muerte sobre esa persona. Cada poción, una vez (compartida con copias). */
+        const rk=unit[0].role,loc=spentLocal[rk]||(spentLocal[rk]={}),sp={...((MEM.used||{})[rk]||{}),...loc},vic=(SEC[ids[0]]||{}).victim;
         if(t==='heal'){
-          if(vic&&!sp.heal){log(mk('wheal',{t:nmA(vic)}));q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
-        }else if(!sp.kill){log(mk('wkill',{t:nmA(t)}));q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
+          if(vic&&!sp.heal){loc.heal=true;log(mk('wheal',{t:nmA(vic)}));q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
+        }else if(!sp.kill){loc.kill=true;log(mk('wkill',{t:nmA(t)}));q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
       }else{log(mk('chron',{r:k,t:nmA(t)}));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
     }
     /* Resultados de investigaciones: cada uno ve el suyo unos segundos. */
@@ -1727,7 +1733,6 @@ async function night(N){
     done.add(k);await ck();
   }
   await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await nap(1200);await say(pick(lines().dawn));
-  await put('mem/night/resolved',true);
   /* Sospechas de la grilla nocturna: se cuentan las de esta noche y se muestran en la mesa durante el día. */
   const re=new RegExp('^'+N+'[a-z]'),cnt={};
   Object.values(SUS).forEach(m=>Object.entries(m||{}).forEach(([k,t])=>{if(re.test(k)&&PL[t])cnt[t]=(cnt[t]||0)+1}));
@@ -1735,7 +1740,8 @@ async function night(N){
   await put('sus',null);
   /* Resolución pura (engine.js) y aplicación de sus resultados. */
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,MEM.hits||{});
-  const u={[`rooms/${code}/mem/last`]:Object.fromEntries(q.filter(e=>e.by&&typeof e.t==='string').map(e=>[e.by,e.t])),[`rooms/${code}/mem/hits`]:s.hits};
+  const lastMap={};q.filter(e=>e.by&&typeof e.t==='string').forEach(e=>(e.who||[]).forEach(id=>{lastMap[id]=e.t}));
+  const u={[`rooms/${code}/mem/last`]:lastMap,[`rooms/${code}/mem/hits`]:s.hits};
   q.filter(e=>R[e.by]?.night?.once&&!e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}`]=true);
   q.filter(e=>e.type==='used'&&e.charge).forEach(e=>u[`rooms/${code}/mem/used/${e.by}/${e.charge}`]=true);
   Object.entries(s.roles).forEach(([id,r])=>{if(roles[id]!==r)u[`rooms/${code}/secret/${id}/role`]=r});
@@ -1758,6 +1764,7 @@ async function night(N){
   const ann=async(tx,d)=>{await showDeaths(d,[first?pick(lines().dead):'',...tx],!first);first=false};
   const k=await kill(s.dead.map(d=>({id:d.id,why:(n,g)=>mk('kill',{by:d.by,n,g}),cause:'night'})),ann);
   if(k.rest.length)await ann(k.rest,k.dead);
+  await put('mem/night/resolved',true);
   pre=k.all.length?'':pick(lines().none);
   return k.all.length?k.all:mk('nodeath');
 }
@@ -1765,8 +1772,9 @@ async function night(N){
 /* Acción de día pendiente. La mesa también la revisa: objetivo vivo y permitido, y poder sin gastar. */
 const dayOk=p=>{const dc=R[p.role]?.day,t=DACT[p.id];return !!dc&&typeof t==='string'&&!(dc.once&&(MEM.used||{})[p.role]===true)&&dc.targets(p.id,alive(),ctxOf(p)).some(x=>x.id===t)};
 const dayReq=()=>ls().find(p=>DACT[p.id]&&p.alive&&dayOk(p));
-/* La votación termina cuando votaron todos los vivos conectados; la mesa también puede cerrarla a mano. */
-const voteDone=()=>alive().filter(p=>p.online!==false&&!p.novote).every(p=>(VOTE.votes||{})[p.id]!==undefined);
+const staleDact=()=>Object.keys(DACT).filter(id=>DACT[id]&&(!P(id)?.alive||!dayOk(P(id))));
+/* La votación termina cuando votaron todos los vivos conectados habilitados; la mesa también puede cerrarla a mano. */
+const voteDone=()=>{const v=alive().filter(p=>p.online!==false&&!p.novote);return v.length>0&&v.every(p=>(VOTE.votes||{})[p.id]!==undefined)};
 
 /* Devuelve el último anuncio del día. Si hay ganador, no lo dice: lo dice loop() junto con el resultado. */
 async function day(msg,N){
@@ -1781,8 +1789,10 @@ async function day(msg,N){
   /* Anuncio por partes: kill lo usa antes de cada disparo del Cazador. extra (el recuento de votos) se dice con el primero. */
   const annDay=(extra,res)=>{const f=async tx=>{const t=f.said?tx:[...tx,...extra];f.said=true;await put('s',{phase:'day',n:N,msg:t,sus:susTxt||null,until:dayEnd||null,res});await say(t)};f.said=false;return f};
   while(true){
-    await until(()=>goSleep||dayReq()||(VOTE&&VOTE.status==='voting'&&(closeV||voteDone())));
+    await until(()=>goSleep||dayReq()||staleDact().length||(VOTE&&VOTE.status==='voting'&&(closeV||voteDone())));
     if(goSleep){goSleep=false;return ''}
+    const stD=staleDact();
+    if(!dayReq()&&stD.length){for(const id of stD)await put(`dact/${id}`,null);continue}
     /* m: lo que queda escrito en pantalla.  sp: lo que todavía falta decir en voz alta. */
     let m,sp,res=null;
     const dp=dayReq();
@@ -1824,7 +1834,7 @@ async function day(msg,N){
       /* Si ya se anunció antes del disparo (con el recuento), solo falta decir lo que pasó después. */
       if(sp===undefined)sp=m;
     }
-    if(VOTE&&PL[VOTE.target]&&!PL[VOTE.target].alive){VOTE=VRAW=null;await put('vote',null);await put('ballots',null)}
+    if(VOTE&&((PL[VOTE.target]&&!PL[VOTE.target].alive)||(VOTE.status==='second'&&PL[VOTE.opener]&&!PL[VOTE.opener].alive))){VOTE=VRAW=null;await put('vote',null);await put('ballots',null)}
     await put('s',{phase:'day',n:N,msg:m,sus:susTxt||null,until:dayEnd||null,res});
     const hasSp=(Array.isArray(sp)?sp:[sp]).length>0;
     if(winner()){pre=hasSp?sp:'';return m}
@@ -1838,7 +1848,7 @@ async function rematch(){
   ['secret','act','dact','sus','pack','vote','ballots','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
   Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
-  skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;LOG=[];BOTQ.clear();
+  skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;timerSaid=0;tickSaid=0;timerDrawn=null;stepSeen={};LOG=[];BOTQ.clear();
   await update(ref(db),u);
 }
 
@@ -1913,7 +1923,7 @@ async function boot(){
     return home(T('No existe esa sala.'));
   }
   const s0=ld();
-  if(s0){
+  if(s0&&(!SALA||s0.code===SALA)){
     $.innerHTML=`<div class="hero" id="rcx"><h1>Auto-Werewolf</h1><p class="sub">${T('Reconectando con tu sala…')}</p></div><button class="btn alt" id="rc">${T('Cancelar y volver al inicio')}</button>`;
     let go=true;
     on('rc',()=>{go=false;forget();home()});
