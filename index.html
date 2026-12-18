@@ -302,6 +302,12 @@ body.host .msg.tr{font-size:22px}
 .mzb{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
 .mzm{margin-top:12px}
 .mzact{display:flex;gap:10px}
+.volr{padding:10px 0;border-top:1px solid var(--line)}.volr:first-of-type{border-top:0;padding-top:4px}
+.volh{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;margin-bottom:6px}.volh b{font-variant-numeric:tabular-nums;color:var(--ac);font-size:13px}
+input[type="range"].rng{width:100%;padding:0;border:0;background:transparent;accent-color:var(--ac);cursor:pointer;height:22px}
+.ast{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.ast i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
+.ast.ok i{background:var(--ok)}.ast.warn i{background:var(--danger)}
 @media(max-width:520px){.mzact{flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body data-ph="night"><div class="sky"><div class="st"></div></div>
@@ -313,7 +319,7 @@ import {getDatabase,ref,set,get,update,onValue,onDisconnect,runTransaction} from
 import {getAuth,signInAnonymously,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaEnterpriseProvider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 /* Las reglas del juego (fichas de rol, resolución de la noche, ganador, votación) viven en engine.js. */
-import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathChain,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,fullDeck,minPlayers,balance,balanceLevel} from "./engine.js";
+import {R,LINKS,specials,maxCopies,actsIn,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,resolveNight,deathChain,kinOf,DAYFX,winner as winOf,voteResult,lynchOutcome,setupIssue,buildDeck,deckCount,fullDeck,minPlayers,balance,balanceLevel,encodeDeck,parseDeck} from "./engine.js";
 /* Idiomas (i18n.js): T traduce textos de pantalla, RT da la ficha de un rol en el idioma de este celular,
    mk arma los mensajes que la mesa guarda en la base de datos y M los muestra en el idioma de cada celular. */
 import {LANG,setLang,T,RT,rn,M,Min,otherLang,inLang,mk,setGender,G,lines,teamName,linkName,winText,setupText,rolesSummary,voiceLangOk,voiceLangScore} from "./i18n.js";
@@ -382,10 +388,17 @@ const SND={
 };
 const audioBase=(()=>{let b='';try{b=new URLSearchParams(location.search).get('audio')||''}catch(e){}b=b||AUDIO_BASE;return b&&!b.endsWith('/')?b+'/':b})();
 const AMB=(()=>{
-  let ctx=null,master=null,bed=null,fxg=null,mode='off',on=true,duck=false,cur=null;
+  let ctx=null,master=null,bed=null,fxg=null,mode='off',on=true,duck=false,cur=null,vBed=1,vFx=1,onSt=null;
   const buf={},loading={};
-  try{on=localStorage.getItem('aw-amb')!=='0'}catch(e){}
-  const apply=()=>{if(!master)return;const t=ctx.currentTime;master.gain.setTargetAtTime(on?1:0,t,.25);bed.gain.setTargetAtTime(duck?.22:1,t,.35)};
+  const clampV=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:1));
+  try{
+    on=localStorage.getItem('aw-amb')!=='0';
+    const vb=localStorage.getItem('aw-vbed'),vf=localStorage.getItem('aw-vfx');
+    if(vb!==null)vBed=clampV(parseFloat(vb));
+    if(vf!==null)vFx=clampV(parseFloat(vf));
+  }catch(e){}
+  const apply=()=>{if(!master)return;const t=ctx.currentTime;master.gain.setTargetAtTime(on?1:0,t,.25);bed.gain.setTargetAtTime(vBed*(duck?.22:1),t,.3);fxg.gain.setTargetAtTime(vFx,t,.2)};
+  const notify=()=>{if(onSt)try{onSt()}catch(e){}};
   /* Descarga y decodifica un sonido una sola vez. Devuelve null si no existe o no se puede leer. */
   function load(k){
     if(k in buf)return Promise.resolve(buf[k]);
@@ -394,7 +407,7 @@ const AMB=(()=>{
       .then(r=>r.ok?r.arrayBuffer():null)
       .then(a=>a?new Promise((res,rej)=>ctx.decodeAudioData(a,res,rej)):null)
       .catch(()=>null)
-      .then(b=>{try{b=b&&prep(k,b)}catch(e){}buf[k]=b;return b}));
+      .then(b=>{try{b=b&&prep(k,b)}catch(e){}buf[k]=b;notify();return b}));
   }
   /* Deja cada audio listo para sonar parejo, sin importar cómo vino el archivo:
      1) Iguala el volumen: fondos a un nivel medio de -20 dB, efectos a -18 dB, sin pasarse del pico.
@@ -420,7 +433,7 @@ const AMB=(()=>{
         ctx=new AC();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
         /* bed: fondo (baja cuando habla el narrador). fxg: efectos (siempre al mismo volumen). */
         bed=ctx.createGain();bed.connect(master);fxg=ctx.createGain();fxg.gain.value=1;fxg.connect(master);
-        apply();Object.keys(SND).forEach(load);setMode(mode,true);
+        apply();Object.keys(SND).forEach(load);setMode(mode,true);notify();
       }
       if(ctx.state==='suspended')ctx.resume();
     }catch(e){}
@@ -452,6 +465,12 @@ const AMB=(()=>{
     howl:()=>fx('aullido'),
     duck(d){duck=d;apply()},
     isOn:()=>on,
+    getBedVol:()=>vBed,
+    getFxVol:()=>vFx,
+    setBedVol(v){vBed=clampV(v);try{localStorage.setItem('aw-vbed',String(vBed))}catch(e){}init();apply()},
+    setFxVol(v){vFx=clampV(v);try{localStorage.setItem('aw-vfx',String(vFx))}catch(e){}init();apply()},
+    onStatus(f){onSt=f},
+    status(){const ks=Object.keys(SND),done=ks.filter(k=>k in buf).length,ok=ks.filter(k=>!!buf[k]).length;return {started:!!ctx,total:ks.length,done,ok}},
     toggle(){on=!on;try{localStorage.setItem('aw-amb',on?'1':'0')}catch(e){}init();apply()}};
 })();
 
@@ -466,10 +485,10 @@ const AMB=(()=>{
    reveal, chron  roles de todos y crónica completa: se publican al terminar.
    No hay índice público de salas: cada mesa recuerda en su dispositivo las que creó y borra las abandonadas (sweep). */
 let code=null,me=null,isHost=false,S=null,PL={},SEC={},ACT={},DACT={},REV={},MEM={},SUS={},PACK={},CFGR={},CHRON=null,VOTE=null;
-let picking=false,goSleep=false,skip=false,closeV=false,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,secLoaded=false,cfgLoaded=false,packSub=false,balSub=false,VRAW=null,BAL={},susTxt='',memLoaded=false,showDeck=false;
+let picking=false,goSleep=false,skip=false,closeV=false,dropReq=null,paused=false,pauseHook=null,sel=[],dayPick=false,lv='',lastK='',plLoaded=false,secLoaded=false,cfgLoaded=false,packSub=false,balSub=false,VRAW=null,BAL={},susTxt='',memLoaded=false,showDeck=false;
 /* pre = texto que el narrador todavía tiene que decir al empezar el día ('' si ya lo dijo, null si no hay nada preparado). */
-let pre=null,dayEnd=null,timerSaid=0,tickSaid=0,resAnim=0,resSeen=0,LOG=[],LOGH='',stepSeen={};
-const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,reveal:false,openVote:false};
+let pre=null,dayEnd=null,dayRem=null,voteEnd=null,voteRem=null,voteAt=0,timerSaid=0,tickSaid=0,resAnim=0,resSeen=0,LOG=[],PUB=[],LOGH='',stepSeen={};
+const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,vtime:0,reveal:false,openVote:false};
 /* Roles de un mazo guardado, limpios: solo roles que existen y sin pasarse de las copias que admite cada uno. */
 const cleanRoles=o=>{const r={};specials().forEach(k=>{const n=Math.min(maxCopies(k),Math.max(0,Math.floor(+(o||{})[k]||0)));if(n)r[k]=n});return r};
 const okInt=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
@@ -482,6 +501,7 @@ try{
     ['docNoRepeat','timer','reveal','openVote'].forEach(k=>{if(typeof o[k]==='boolean')CFG[k]=o[k]});
     if(okInt(o.tmin,1,15))CFG.tmin=o.tmin;
     if(okInt(o.turn,0,180))CFG.turn=o.turn;
+    if(okInt(o.vtime,0,180))CFG.vtime=o.vtime;
   }
 }catch(e){}
 const saveCfg=()=>{try{localStorage.setItem('aw-cfg',JSON.stringify(CFG))}catch(e){}};
@@ -562,6 +582,8 @@ const turnLimit=()=>CFGR.turn?(FAST?Math.min(CFGR.turn,5):CFGR.turn):0;
 /* Crónica: cada evento se guarda en mem/log para sobrevivir a un reinicio de la mesa y se publica entero al final. */
 /* t y LOGH son mensajes (mk): cada celular los arma en su idioma al mostrar la crónica. */
 function log(t){if(!isHost)return;const l=LOG[LOG.length-1];if(l&&JSON.stringify(l.h)===JSON.stringify(LOGH)&&JSON.stringify(l.t)===JSON.stringify(t))return;const e={h:LOGH,t};LOG.push(e);put(`mem/log/${LOG.length-1}`,e).catch(()=>{})}
+/* Historial público (solo hechos conocidos por todos: muertes, votaciones, abandonos): se muestra desplegable durante el día. */
+function pubLog(t){if(!isHost)return;const l=PUB[PUB.length-1];if(l&&JSON.stringify(l.h)===JSON.stringify(LOGH)&&JSON.stringify(l.t)===JSON.stringify(t))return;const e={h:LOGH,t};PUB.push(e);put(`mem/pub/${PUB.length-1}`,e).catch(()=>{})}
 
 /* ---------- Pantalla encendida y audio (mesa) ---------- */
 /* Pantalla siempre encendida: la mesa y el proyector mientras estén en una sala; los celulares solo con la partida en curso
@@ -693,7 +715,21 @@ function listen(){
     VRAW=x.val();mergeVote();if(!VOTE||VOTE.status!=='voting')closeV=false;
     draw();ping();
     const k=VOTE?VOTE.status+VOTE.target+(VOTE.at||''):'';
-    if(isHost&&k!==lv){lv=k;if(VOTE&&VOTE.status==='voting')AMB.fx('votacion');if(VOTE)say(vSay())}
+    if(isHost&&k!==lv){
+      lv=k;
+      if(VOTE&&VOTE.status==='voting'){
+        AMB.fx('votacion');
+        if(CFGR.vtime&&voteAt!==VOTE.at){
+          voteAt=VOTE.at;
+          if(paused){voteRem=CFGR.vtime*1000;voteEnd=null;put('s/vrem',voteRem).catch(()=>{})}
+          else{voteEnd=Date.now()+CFGR.vtime*1000;voteRem=null;put('s/vuntil',voteEnd).catch(()=>{})}
+        }
+      }else if(!VOTE&&(voteEnd||voteRem!=null||voteAt)){
+        voteEnd=null;voteRem=null;voteAt=0;
+        if(S&&S.phase==='day')update(ref(db,`rooms/${code}/s`),{vuntil:null,vrem:null}).catch(()=>{});
+      }
+      if(VOTE)say(vSay());
+    }
   });
 }
 
@@ -714,7 +750,9 @@ const IC={
   trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   repeat:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
-  wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/>'
+  wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/>',
+  pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play:'<polygon points="6,4 20,12 6,20"/>'
 };
 const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
 const av=n=>`<span class="av">${esc((n||'?').trim().charAt(0).toUpperCase())}</span>`;
@@ -750,7 +788,9 @@ function liveVotes(){
 }
 /* Barra del tiempo por turno: se calcula desde que este dispositivo vio el turno, así no importa si los relojes difieren. */
 function turnBar(){
-  if(!S||!S.tl||!S.key)return '';
+  if(!S)return '';
+  if(S.paused)return pauseBanner();
+  if(!S.tl||!S.key)return '';
   const t0=stepSeen[S.key]||(stepSeen[S.key]=Date.now()),rem=Math.max(0,S.tl-(Date.now()-t0)/1000);
   return `<div class="bar tb"><i style="width:${Math.round(100*rem/S.tl)}%;animation:drain ${rem.toFixed(1)}s linear forwards"></i></div>`;
 }
@@ -765,6 +805,18 @@ function fallen(){
   const D=ls().filter(x=>!x.alive);if(!D.length)return '';
   return `<div class="card"><div class="ch"><h2>${T('Eliminados')}</h2><span class="badge">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
 }
+/* Tarjeta de progreso durante el reparto de roles: muestra cuántos confirmaron y quiénes faltan. */
+function readyCard(){
+  const L=ls(),pend=L.filter(x=>!x.ready),r=L.length-pend.length,n=L.length;
+  return `<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div>${pend.length?`<p class="eyebrow" style="margin:14px 0 8px">${T('Faltan confirmar')}</p><div class="chips">${pend.map(x=>chip(x.name,x.online===false?'off':'')).join('')}</div>`:''}</div>`;
+}
+/* Historial público desplegable durante el día (solo anuncios públicos, sin secretos). */
+function pubView(){
+  const L=arr(S&&S.pub);if(!L.length)return '';
+  const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
+  return `<div class="card chron"><details><summary>${T('Historial de la partida')} <span class="badge" style="margin-left:6px">${L.length}</span></summary>${g.map(x=>`<p class="eyebrow" style="margin:12px 0 4px">${esc(M(x.h))}</p><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul>`).join('')}</details></div>`;
+}
+const pauseBanner=()=>S&&S.paused?`<div class="card c" style="padding:12px 16px"><span class="tag">${T('Partida en pausa')}</span><p class="sub" style="margin:6px 0 0">${T('La mesa pausó la partida.')}</p></div>`:'';
 /* Crónica final agrupada por noche y día. */
 function chronView(){
   const L=arr(CHRON);if(!L.length)return '';
@@ -779,15 +831,47 @@ let timerDrawn=null;
 /* Lo que dice el narrador sobre la votación en curso (también se muestra en las tarjetas, con su traducción). */
 const vSay=()=>VOTE?(VOTE.status==='second'?mk('vcall',{o:PL[VOTE.opener]?.name||'?',t:PL[VOTE.target]?.name||'?'}):mk('vopen',{t:PL[VOTE.target]?.name||'?'})):null;
 /* Aviso de fin del debate, debajo del reloj. */
-const timeUp=()=>S.until&&Date.now()>=S.until&&!VOTE?msgP(mk('dtime'),' sm'):'';
+const timeUp=()=>S.until&&!S.paused&&Date.now()>=S.until&&!VOTE?msgP(mk('dtime'),' sm'):'';
+function fmtClock(r){const s=Math.ceil(r/1000);return r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!')}
 function tickTimer(){
-  if(!(isHost||VIEW)||!S||S.phase!=='day'||!S.until)return;
-  const r=Math.max(0,S.until-Date.now()),el=document.getElementById('tmr');
-  if(el){const s=Math.ceil(r/1000);el.textContent=r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!');el.parentElement.classList.toggle('low',r<30000)}
+  if(!S||S.phase!=='day')return;
+  const ve=document.getElementById('vtmr');
+  if(ve&&(S.vuntil||S.vrem!=null)){
+    const vr=S.paused?(S.vrem||0):Math.max(0,(S.vuntil||0)-Date.now());
+    ve.textContent=S.paused?`${T('En pausa')} (${Math.ceil(vr/1000)} s)`:T('Quedan {s} s',{s:Math.ceil(vr/1000)});
+    if(isHost&&!S.paused&&S.vuntil&&!vr&&VOTE&&VOTE.status==='voting'&&!closeV){closeV=true;ping()}
+  }
+  if(!(isHost||VIEW)||(!S.until&&S.rem==null))return;
+  const el=document.getElementById('tmr');
+  if(S.paused){
+    if(el){el.textContent=fmtClock(S.rem||0);el.parentElement.classList.remove('low')}
+    return;
+  }
+  if(!S.until)return;
+  const r=Math.max(0,S.until-Date.now());
+  if(el){el.textContent=fmtClock(r);el.parentElement.classList.toggle('low',r<30000)}
   if(!r&&timerDrawn!==S.until){timerDrawn=S.until;draw()}
   if(!isHost)return;
   if(r>0&&r<=30000&&tickSaid!==S.until){tickSaid=S.until;AMB.fx('reloj')}
   if(!r&&timerSaid!==S.until&&!VOTE){timerSaid=S.until;say(mk('dtime'))}
+}
+/* Pausa / reanudación de la partida (mesa): congela el reloj de debate, el de votación y el turno nocturno. */
+function togglePause(){
+  if(!isHost||!S)return;
+  paused=!paused;
+  if(pauseHook){pauseHook();ping();return}
+  if(S.phase==='day'){
+    if(paused){
+      if(dayEnd){dayRem=Math.max(0,dayEnd-Date.now());dayEnd=null}
+      if(voteEnd){voteRem=Math.max(0,voteEnd-Date.now());voteEnd=null}
+      update(ref(db,`rooms/${code}/s`),{paused:true,until:null,rem:dayRem,vuntil:null,vrem:voteRem}).catch(()=>{});
+    }else{
+      if(dayRem!=null){dayEnd=Date.now()+dayRem;dayRem=null}
+      if(voteRem!=null&&VOTE&&VOTE.status==='voting'){voteEnd=Date.now()+voteRem;voteRem=null}else voteRem=null;
+      update(ref(db,`rooms/${code}/s`),{paused:null,until:dayEnd||null,rem:null,vuntil:voteEnd||null,vrem:null}).catch(()=>{});
+    }
+    ping();
+  }
 }
 setInterval(tickTimer,500);
 /* Pantalla de muertes en la mesa: fundido a negro, nombres en grande y el narrador lo anuncia. */
@@ -849,6 +933,15 @@ const loadQR=()=>qrLib||(qrLib=new Promise((res,rej)=>{
 }));
 const viewURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('ver',code);return u.toString()};
 const joinURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('sala',code);return u.toString()};
+const deckURL=(w,r,name='')=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('mazo',encodeDeck(w,r,name));return u.toString()};
+/* Mazo compartido por enlace (?mazo=...): se aplica a CFG al abrir la app y se saca de la dirección. */
+const SHARED_DECK=(()=>{
+  const raw=QS.get('mazo');if(!raw)return null;
+  try{const u=new URL(location.href);u.searchParams.delete('mazo');history.replaceState(null,'',u)}catch(e){}
+  const d=parseDeck(raw);if(!d)return null;
+  CFG.wolves=d.wolves;CFG.roles=cleanRoles(d.roles);saveCfg();
+  return d;
+})();
 function showQR(){
   loadQR().then(qrcode=>{
     const el=document.getElementById('qr');if(!el||!code)return;
@@ -872,6 +965,7 @@ function home(err=''){
   <label class="fl" for="n">${T('Tu nombre')}</label><input id="n" placeholder="${T('Cómo te van a llamar')}" maxlength="16" autocomplete="nickname">
   ${genSw()}<div class="err">${esc(err)}</div><button class="btn" id="jn">${T('Entrar a la sala')}</button></div>
   <div class="sep">${T('o')}</div>
+  ${SHARED_DECK?`<div class="card" style="margin-bottom:4px"><p class="eyebrow" style="margin:0 0 4px">${SHARED_DECK.name?T('Mazo cargado desde el enlace: «{n}»',{n:esc(SHARED_DECK.name)}):T('Mazo cargado desde el enlace')}</p><p class="sub" style="margin:0">${esc(presetSummary(SHARED_DECK))}</p></div>`:''}
   <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button>
   <div class="center" id="insb"></div>
   ${APPCHECK_SITE_KEY?`<p class="rcn">${T('Protegido por reCAPTCHA de Google:')} <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${T('Privacidad')}</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">${T('Condiciones')}</a></p>`:''}</div>`;
@@ -983,21 +1077,32 @@ const seedPresets=()=>[
   {id:'p3',name:T('Caos'),wolves:2,roles:{esbirro:1,asesino:1,curtidor:1,perro:1,doble:1,vidente:1,doctor:1,bruja:1,cazador:1,guardaespaldas:1,aprendiz:1}}];
 const deckKey=(w,r)=>w+'|'+Object.keys(r||{}).filter(k=>r[k]>0).sort().map(k=>k+':'+r[k]).join(',');
 const presetSummary=p=>[T(p.wolves===1?'1 lobo':'{n} lobos',{n:p.wolves}),Object.entries(p.roles).map(([k,c])=>rn(k)+(c>1?` ×${c}`:'')).join(', '),T('desde {n} jugadores',{n:minPlayers(p.wolves,spOf(p.roles))})].filter(Boolean).join(' · ');
+function shareDeck(w,r,name,btn){
+  const url=deckURL(w,r,name),prev=btn?btn.textContent:'';
+  const ok=()=>{if(!btn)return;btn.textContent=T('¡Enlace copiado!');clearTimeout(btn._t);btn._t=setTimeout(()=>{if(btn.isConnected)btn.textContent=prev},2000)};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(ok,()=>prompt(T('Copiá este enlace para compartir el mazo:'),url));
+  else prompt(T('Copiá este enlace para compartir el mazo:'),url);
+}
 function presetsCard(){
   if(!PRESETS){PRESETS=seedPresets();savePresets()}
   const now=deckKey(CFG.wolves,CFG.roles),cur=PRESETS.find(p=>p.id===curPreset),mod=cur&&deckKey(cur.wolves,cur.roles)!==now;
-  const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
+  const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><div><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button> · <button class="more" data-msh="${p.id}" aria-label="${T('Compartir {n}',{n:esc(p.name)})}">${T('Compartir')}</button></div></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
   return `<h2>${T('Mazos guardados')}</h2><p class="sub">${T('Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.')}</p><div class="mzl">${rows}</div>
     ${mod?`<p class="sub mzm">${T('Cambiaste los roles de «{n}».',{n:esc(cur.name)})}</p><div class="mzact"><button class="btn" data-ms="upd">${T('Guardar los cambios')}</button><button class="btn alt" data-ms="new">${T('Guardar como mazo nuevo')}</button></div>`
-      :`<button class="btn alt" data-ms="new">${T('Guardar los roles elegidos como mazo')}</button>`}`;
+      :`<button class="btn alt" data-ms="new">${T('Guardar los roles elegidos como mazo')}</button>`}
+    <button class="btn alt" data-msh="cur">${T('Copiar enlace del mazo actual')}</button>`;
 }
 function refreshPresets(){const el=document.getElementById('mz');if(!el)return;const h=presetsCard();if(el._h!==h){el._h=h;el.innerHTML=h}}
 function bindPresets(){
   const el=document.getElementById('mz');if(!el)return;
   el.addEventListener('click',ev=>{
-    const u=ev.target.closest('[data-mu]'),e=ev.target.closest('[data-me]'),s=ev.target.closest('[data-ms]');
+    const u=ev.target.closest('[data-mu]'),e=ev.target.closest('[data-me]'),s=ev.target.closest('[data-ms]'),sh=ev.target.closest('[data-msh]');
     if(u){const p=PRESETS.find(x=>x.id===u.dataset.mu);if(!p)return;CFG.wolves=p.wolves;CFG.roles={...p.roles};curPreset=p.id;refreshRoles()}
     else if(e)presetSheet(e.dataset.me);
+    else if(sh){
+      if(sh.dataset.msh==='cur'){const cur=PRESETS.find(x=>x.id===curPreset&&deckKey(x.wolves,x.roles)===deckKey(CFG.wolves,CFG.roles));shareDeck(CFG.wolves,CFG.roles,cur?cur.name:'',sh)}
+      else{const p=PRESETS.find(x=>x.id===sh.dataset.msh);if(p)shareDeck(p.wolves,p.roles,p.name,sh)}
+    }
     else if(s){if(s.dataset.ms==='upd'){const p=PRESETS.find(x=>x.id===curPreset);if(p){p.wolves=CFG.wolves;p.roles={...cleanRoles(CFG.roles)};savePresets();refreshPresets()}}else presetSheet(null)}
   });
   refreshPresets();
@@ -1063,12 +1168,18 @@ function drawHost(){
         <label class="fl" for="vs">${T('Voz')}</label><select id="vs"></select><p class="sub" id="vh" style="font-size:13px"></p>
         ${stepper('vr',T('Velocidad de la voz'),rateLabel(),T('Más lenta ayuda a quienes están aprendiendo el idioma.'))}
         <button class="btn alt" id="vt" style="margin-top:8px">${ic('vol')}${T('Probar voz')}</button></div>
+      <div class="card"><h2>${T('Sonido')}</h2>
+        <div class="volr"><div class="volh"><span>${T('Música ambiental')}</span><b id="vbv">${Math.round(AMB.getBedVol()*100)}%</b></div><input type="range" class="rng" id="vb" min="0" max="100" step="5" value="${Math.round(AMB.getBedVol()*100)}" aria-label="${T('Música ambiental')}"></div>
+        <div class="volr"><div class="volh"><span>${T('Efectos de sonido')}</span><b id="vfv">${Math.round(AMB.getFxVol()*100)}%</b></div><input type="range" class="rng" id="vf" min="0" max="100" step="5" value="${Math.round(AMB.getFxVol()*100)}" aria-label="${T('Efectos de sonido')}"></div>
+        <p class="ast" id="ast"><i></i><span></span></p>
+        <button class="btn alt" id="fxT" style="margin-top:10px">${ic('vol')}${T('Probar efecto')}</button></div>
       </div><div>
       <div class="card"><h2>${T('Reglas de la partida')}</h2><div style="margin-top:6px">
         ${opt('dr',CFG.docNoRepeat,T('El Doctor no repite objetivo'),T('No puede proteger a la misma persona dos noches seguidas.'))}
         ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
         ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
         ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
+        ${stepper('vt2',T('Tiempo para votar'),CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite'),T('Si se acaba el tiempo, la votación se cierra con los votos actuales.'))}
         ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
         ${stepper('tm',T('Minutos por día'),CFG.tmin)}
       </div></div>
@@ -1086,6 +1197,8 @@ function drawHost(){
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
       const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
+      const setVt=v=>{CFG.vtime=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('vt2v').textContent=CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite')};
+      on('vt2m',()=>setVt(CFG.vtime-15));on('vt2p',()=>setVt(CFG.vtime+15));
       const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));saveCfg();document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
       document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin});
       on('tmm',()=>setT(CFG.tmin-1));on('tmp',()=>setT(CFG.tmin+1));
@@ -1099,6 +1212,16 @@ function drawHost(){
       on('vt',()=>{AMB.init();const f=FAST;FAST=false;say(pick(lines().night));FAST=f});
       const setR=d=>{const i=Math.min(RATES.length-1,Math.max(0,RATES.findIndex(([v])=>v===RATE)+d));RATE=RATES[i][0];try{localStorage.setItem('aw-rate',String(RATE))}catch(err){}document.getElementById('vrv').textContent=rateLabel()};
       on('vrm',()=>setR(-1));on('vrp',()=>setR(1));
+      const refreshAudioUI=()=>{
+        const el=document.getElementById('ast');if(!el)return;
+        const st=AMB.status(),sp=el.querySelector('span');
+        el.className='ast'+(st.started&&st.done===st.total?(st.ok===st.total?' ok':' warn'):'');
+        sp.textContent=!st.started?T('Los sonidos se cargan al abrir o probar el audio.'):st.done<st.total?T('Cargando sonidos ({a}/{b})…',{a:st.ok,b:st.total}):st.ok===st.total?T('Sonidos listos ({a}/{b})',{a:st.ok,b:st.total}):T('Algunos sonidos no cargaron ({a}/{b})',{a:st.ok,b:st.total});
+      };
+      AMB.onStatus(refreshAudioUI);refreshAudioUI();
+      document.getElementById('vb').oninput=ev=>{const v=+ev.target.value;document.getElementById('vbv').textContent=v+'%';AMB.setBedVol(v/100)};
+      document.getElementById('vf').oninput=ev=>{const v=+ev.target.value;document.getElementById('vfv').textContent=v+'%';AMB.setFxVol(v/100)};
+      on('fxT',()=>{AMB.init();AMB.fx('aullido');refreshAudioUI()});
       on('go',e=>{
         const err=setupText(setupIssue(ls().length,CFG.wolves,spList()));
         if(err)return document.getElementById('er').textContent=err;
@@ -1114,32 +1237,39 @@ function drawHost(){
     return;
   }
   if(p==='roles'){
-    const r=ls().filter(x=>x.ready).length,n=ls().length;
-    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div></div>${deckMini()}${simView()}`;return;
+    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}${readyCard()}${deckMini()}${simView()}`;return;
   }
   if(p==='night'){
     const off=alive().filter(x=>x.online===false).map(x=>x.name);
-    $.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}${off.length?`<div class="card"><div class="ch"><h2>${ic('wifi')} ${T('Sin conexión')}</h2></div><p class="sub">${esc(off.join(', '))}. ${T(CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.')}</p></div>`:''}${S.step||S.hunt?`<div class="center"><button class="btn alt" id="sk" style="width:auto;min-width:220px">${T('Saltar este turno')}</button></div>`:''}${simView()}`;
-    on('sk',()=>{skip=true;ping()});return;
+    $.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}${off.length?`<div class="card"><div class="ch"><h2>${ic('wifi')} ${T('Sin conexión')}</h2></div><p class="sub">${esc(off.join(', '))}. ${T(CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.')}</p></div>`:''}${S.step||S.hunt?`<div class="center" style="gap:10px;flex-wrap:wrap"><button class="btn alt" id="pz" style="width:auto;min-width:170px">${ic(paused?'play':'pause')}${T(paused?'Reanudar':'Pausar')}</button><button class="btn alt" id="sk" style="width:auto;min-width:190px">${T('Saltar este turno')}</button></div>`:''}${simView()}`;
+    on('pz',togglePause);on('sk',()=>{skip=true;ping()});return;
   }
   if(p==='day'){
     const A=alive(),V=A.filter(x=>!x.novote),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
     const off=V.filter(x=>x.online===false).length;
+    const hasTmr=S.until||S.rem!=null,hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
+    ${S.paused?pauseBanner():''}
     <div class="cols"><div>
-    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
+    ${hasTmr?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}${S.paused?` · <span class="tag">${T('En pausa')}</span>`:''}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
+    ${VOTE?`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
-    ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}<button class="btn" id="zz" ${VOTE||S.hunt?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button>
+    ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}
+    <div class="mzact"><button class="btn" id="zz" ${VOTE||S.hunt||S.paused?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button><button class="btn alt" id="pz">${ic(paused?'play':'pause')}${T(paused?'Reanudar':'Pausar')}</button></div>
     </div><div>
-    <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
+    <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}
+    ${pubView()}
     ${S.sus?`<div class="card"><h2>${T('Sospechas de la noche')}</h2><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}${simView()}
     </div></div>`;
-    on('sk',()=>{skip=true;ping()});on('zz',()=>{goSleep=true;ping()});
+    on('pz',togglePause);on('sk',()=>{skip=true;ping()});on('zz',()=>{goSleep=true;ping()});
     on('cl',()=>{if(confirm(T('¿Cerrar la votación? Quien no votó cuenta como no a favor.'))){closeV=true;ping()}});
     on('cx',()=>{put('vote',null);put('ballots',null)});
+    $.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{
+      const id=b.dataset.drop,x=PL[id];if(!x||!x.alive||S.hunt)return;
+      if(confirm(T(G('¿Retirar a {n} de la partida por abandono? Quedará eliminado.','¿Retirar a {n} de la partida por abandono? Quedará eliminada.',x.g||''),{n:x.name}))){dropReq=id;ping()}
+    });
     tickTimer();
     return;
   }
@@ -1241,20 +1371,22 @@ function drawView(){
     showQR();return;
   }
   if(p==='roles'){
-    const r=ls().filter(x=>x.ready).length,n=ls().length;
-    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div></div>${deckMini()}`;return;
+    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}${readyCard()}${deckMini()}`;return;
   }
   if(p==='night'){$.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}`;return}
   if(p==='day'){
     const V=A.filter(x=>!x.novote),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
+    const hasTmr=S.until||S.rem!=null,hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
+    ${S.paused?pauseBanner():''}
     <div class="cols"><div>
-    ${S.until?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}</p><div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}`:''}</div>`:''}
+    ${hasTmr?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}${S.paused?` · <span class="tag">${T('En pausa')}</span>`:''}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
+    ${VOTE?`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}</p><div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}`:''}</div>`:''}
     ${voteBars()}${S.hunt?turnBar():''}
     </div><div>
     <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>
     ${fallen()}
+    ${pubView()}
     ${S.sus?`<div class="card"><h2>${T('Sospechas de la noche')}</h2><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}
     </div></div>`;
@@ -1351,11 +1483,12 @@ function drawPlayer(){
     return;
   }
   if(ph==='day'){
-    let h=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}`;
-    if(!VOTE&&!picking&&!S.hunt)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button>`;
+    const hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
+    let h=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}${S.paused?pauseBanner():''}`;
+    if(!VOTE&&!picking&&!S.hunt&&!S.paused)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button>`;
     if(!VOTE&&picking)h+=`<div class="card"><h2>${T('¿Contra quién abrís la votación?')}</h2><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">${T('Cancelar')}</button></div>`;
     if(VOTE){
-      h+=`<div class="card"><p class="eyebrow">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;
+      h+=`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;
       if(VOTE.status==='second'){
         if(VOTE.opener===me)h+=`<p class="sub">${T('Esperando que alguien la secunde.')}</p><button class="btn alt" id="cv">${T('Cancelar votación')}</button>`;
         else if(VOTE.target!==me)h+=`<button class="btn" id="sc">${T('Secundar votación')}</button>`;
@@ -1367,7 +1500,7 @@ function drawPlayer(){
       }
       h+='</div>';
     }
-    h+=voteBars()+`<div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}`;
+    h+=voteBars()+`<div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}${pubView()}`;
     /* Acción de día del rol (por ahora, el agua bendita del Cura), definida en su ficha. */
     const dc=rl.day;let x='';
     if(dc){
@@ -1385,6 +1518,7 @@ function drawPlayer(){
     on('cv',()=>set(ref(db,`rooms/${code}/vote`),null));
     on('sc',()=>voteTx(c=>c&&c.status==='second'&&c.opener!==me&&c.target!==me?{...c,status:'voting',second:me}:undefined));
     $.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/ballots/${me}`),{at:VOTE.at,v:+b.dataset.v}).catch(()=>{}));
+    tickTimer();
   }
 }
 
@@ -1511,8 +1645,8 @@ async function syncSecrets(){
 async function startGame(){
   const ids=Object.keys(PL),deck=buildDeck(ids.length,CFG.wolves,spList());
   const u={[`rooms/${code}/mem`]:{g:Date.now()},[`rooms/${code}/chron`]:null,
-    [`rooms/${code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
-  pre=null;LOG=[];
+    [`rooms/${code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
+  pre=null;LOG=[];PUB=[];paused=false;dayRem=null;voteEnd=null;voteRem=null;voteAt=0;dropReq=null;
   ids.forEach((id,i)=>{u[`rooms/${code}/secret/${id}`]={role:deck[i]}});
   await update(ref(db),u);
   await syncSecrets();
@@ -1553,7 +1687,7 @@ async function resumeHost(){
     if(x.victim)u[`rooms/${code}/secret/${x.id}/victim`]=null;
   });
   if(Object.keys(u).length)await update(ref(db),u);
-  susTxt=S.sus||'';LOG=arr(MEM.log);
+  susTxt=S.sus||'';LOG=arr(MEM.log);PUB=arr(MEM.pub);paused=false;dayRem=null;voteEnd=null;voteRem=null;voteAt=0;dropReq=null;
   const p=S.phase,n=S.n||1;
   if(p==='roles'){await until(()=>ls().every(x=>x.ready));loop(1,null)}
   /* Noche: si el amanecer ya se resolvió por completo, se pasa al día; si no, night() retoma desde el último turno terminado. */
@@ -1599,18 +1733,29 @@ async function kill(list,ann){
   return {all,rest,dead};
 }
 
+/* Espera a que termine un turno nocturno o disparo (doneFn() || skip || tiempo límite), soportando pausa/reanudación. */
+async function waitTurn(lim,doneFn){
+  skip=false;let rem=lim?lim*1000:0,end=rem?Date.now()+rem:0,to=false,tt=0;
+  const arm=()=>{clearTimeout(tt);if(rem>0&&!paused){end=Date.now()+rem;tt=setTimeout(()=>{to=true;ping()},rem)}};
+  arm();
+  pauseHook=()=>{
+    if(paused){clearTimeout(tt);if(lim)rem=Math.max(1000,end-Date.now());update(ref(db,`rooms/${code}/s`),{paused:true,...(lim?{tl:null}:{})}).catch(()=>{})}
+    else{const sec=lim?Math.ceil(rem/1000):null;if(lim&&S?.key)stepSeen[S.key]=Date.now();update(ref(db,`rooms/${code}/s`),{paused:null,...(lim?{tl:sec}:{})}).catch(()=>{});arm()}
+  };
+  await until(()=>skip||(!paused&&(to||doneFn())));
+  pauseHook=null;paused=false;clearTimeout(tt);skip=false;
+}
 /* Turno del Cazador: el narrador lo anuncia y, cuando termina de hablar, su celular muestra a quién puede llevarse
    (así el tiempo límite no corre mientras habla el narrador). Devuelve el id elegido, o null. */
 async function hunt(p){
-  const id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,g:p.g,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,sus:S.sus||null,until:S.until||null,res:S.res||null};
+  const id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,g:p.g,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,sus:S.sus||null,until:S.until||null,res:S.res||null,pub:PUB.length?PUB:null};
   await put('s',base);
   await say(m);
   await put('s',{...base,key:'hunt'+id+(S.n||0),tl:lim||null});
   /* Se borra cualquier elección anterior, así nadie puede dejar un disparo "cargado" de antemano. */
   await put(`players/${id}/shootT`,null);
   await put(`players/${id}/shoot`,true);
-  skip=false;let to=false;const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
-  await until(()=>PL[id]?.shootT||skip||to);clearTimeout(tt);skip=false;
+  await waitTurn(lim,()=>!!PL[id]?.shootT);
   const t=PL[id]?.shootT||null;
   await put(`players/${id}/shoot`,null);await put(`players/${id}/shootT`,null);
   return t&&PL[t]?.alive?t:null;
@@ -1642,18 +1787,17 @@ async function runStep(N,k,q){
   const rl=RT(k).night.lines;
   await say([rl&&rl.length?pick(rl):'',open]);
   await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
-  const tt=lim?setTimeout(()=>{to=true;ping()},lim*1000):0;
   if(live.length){
-    skip=false;let tm=0;
+    let tm=0,packTo=false;
     /* Solo cuentan las elecciones válidas (validChoice en engine.js): una trampa se ignora como si no hubiera elegido. */
     const A0=alive(),okAct=p=>{const a=ACT[p.id];return !!a&&a.key===key&&validChoice(stepCfg(p.role,k),a.t,p.id,A0,ctxOf(p),{victim:(SEC[p.id]||{}).victim,spent:used[p.role]})};
     const voted=()=>live.every(okAct);
     const cur=()=>live.filter(okAct).map(p=>ACT[p.id].t);
     if(grp&&live.length>1){
       /* Varios en la manada: se espera a que coincidan. Si todos votaron y no coinciden, tienen 25 segundos más; después decide la mayoría. */
-      await until(()=>{if(skip||to||(voted()&&unanimous(cur())))return true;if(voted()&&!tm)tm=setTimeout(()=>{to=true;ping()},FAST?2500:25000);return false});
-    }else await until(()=>skip||to||voted());
-    clearTimeout(tm);skip=false;
+      await waitTurn(lim,()=>{if(packTo||(voted()&&unanimous(cur())))return true;if(voted()&&!tm)tm=setTimeout(()=>{packTo=true;ping()},FAST?2500:25000);return false});
+    }else await waitTurn(lim,voted);
+    clearTimeout(tm);
     const acted=live.filter(okAct);
     if(!acted.length)log(mk('noact',{r:k}));
     const infos=[],usedOnce=new Set(),spentLocal={};
@@ -1705,7 +1849,6 @@ async function runStep(N,k,q){
       for(const [id] of infos)await put(`secret/${id}/info`,null);
     }
   }else await nap(3000+Math.random()*2500);
-  clearTimeout(tt);
   if(r.effect==='witch')for(const w of live)await put(`secret/${w.id}/victim`,null);
   await put('s',{phase:'night',n:N,msg:close});await say(close);
   if(notice){await put('s',{phase:'night',n:N,msg:notice});await say(notice)}
@@ -1772,6 +1915,7 @@ async function night(N){
   const ann=async(tx,d)=>{await showDeaths(d,[first?pick(lines().dead):'',...tx],!first);first=false};
   const k=await kill(s.dead.map(d=>({id:d.id,why:(n,g)=>mk('kill',{by:d.by,n,g}),cause:'night'})),ann);
   if(k.rest.length)await ann(k.rest,k.dead);
+  pubLog(k.all.length?k.all:mk('nodeath'));
   await put('mem/night/resolved',true);
   pre=k.all.length?'':pick(lines().none);
   return k.all.length?k.all:mk('nodeath');
@@ -1790,60 +1934,73 @@ async function day(msg,N){
   await put('mem/night',null);
   /* Si la mesa se reinició en pleno día, se conserva el temporizador que ya corría. */
   dayEnd=S&&S.phase==='day'&&S.n===N&&S.until?S.until:CFGR.timer?Date.now()+CFGR.timer*60000:null;
-  await put('s',{phase:'day',msg,n:N,sus:susTxt||null,until:dayEnd});
+  dayRem=null;voteEnd=null;voteRem=null;voteAt=0;paused=false;
+  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:susTxt||null,until:paused?null:(dayEnd||null),rem:paused?dayRem:null,vuntil:paused?null:(voteEnd||null),vrem:paused?voteRem:null,paused:paused||null,res,pub:PUB.length?PUB:null});
+  await put('s',dayS(msg,null));
   const sp=pre===null?msg:pre;pre=null;
   if(winner()){pre=sp;return msg}
   say([sp||'',pick(lines().debate)]);
   /* Anuncio por partes: kill lo usa antes de cada disparo del Cazador. extra (el recuento de votos) se dice con el primero. */
-  const annDay=(extra,res)=>{const f=async tx=>{const t=f.said?tx:[...tx,...extra];f.said=true;await put('s',{phase:'day',n:N,msg:t,sus:susTxt||null,until:dayEnd||null,res});await say(t)};f.said=false;return f};
+  const annDay=(extra,res)=>{const f=async tx=>{const t=f.said?tx:[...tx,...extra];f.said=true;await put('s',dayS(t,res));await say(t)};f.said=false;return f};
   while(true){
-    await until(()=>goSleep||dayReq()||staleDact().length||(VOTE&&VOTE.status==='voting'&&(closeV||voteDone())));
-    if(goSleep){goSleep=false;return ''}
+    await until(()=>goSleep||dropReq||dayReq()||staleDact().length||(!paused&&VOTE&&VOTE.status==='voting'&&(closeV||voteDone())));
+    if(goSleep){goSleep=false;paused=false;dayRem=null;voteEnd=null;voteRem=null;voteAt=0;return ''}
     const stD=staleDact();
-    if(!dayReq()&&stD.length){for(const id of stD)await put(`dact/${id}`,null);continue}
+    if(!dropReq&&!dayReq()&&stD.length){for(const id of stD)await put(`dact/${id}`,null);continue}
     /* m: lo que queda escrito en pantalla.  sp: lo que todavía falta decir en voz alta. */
     let m,sp,res=null;
-    const dp=dayReq();
-    if(dp){
-      const id=dp.id,tg=DACT[id],dc=R[dp.role].day;
-      await put(`dact/${id}`,null);
-      if(dc.once)await put(`mem/used/${dp.role}`,true);
-      await syncSecrets();
-      log(mk('dchron',{r:dp.role,t:[PL[tg]?.name||'?']}));
-      /* s=1: murió el objetivo (era lobo); s=0: murió quien actuó. */
-      const fx=DAYFX[dc.effect](P(id),P(tg)),an=annDay([],null);
-      const k=fx.dies?await kill([{id:fx.dies,why:n=>mk('dayfx',{e:dc.effect,s:fx.dies===tg?1:0,n}),cause:'dayfx'}],an):{all:[],rest:[]};
+    if(dropReq){
+      const id=dropReq;dropReq=null;
+      if(!PL[id]||!PL[id].alive)continue;
+      const an=annDay([],null);
+      const k=await kill([{id,why:(n,g)=>mk('dropped',{n,g}),cause:'drop'}],an);
       m=k.all.length?k.all:mk('nothing');sp=k.all.length?k.rest:m;
+      pubLog(m);
     }else{
-      closeV=false;
-      const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?',tg=PL[v.target]?.g;
-      VOTE=VRAW=null;await put('vote',null);await put('ballots',null);
-      AMB.fx(vr.out?'eliminado':'salvado');
-      log(mk('votelog',{t:tn,g:tg,y:vr.yes,no:vr.no,m:vr.miss,out:vr.out}));
-      res={t:tn,...(tg?{g:tg}:{}),...vr,at:Date.now()};
-      if(CFGR.openVote){const vs=v.votes||{},by=x=>A.filter(p=>vs[p.id]===x).map(p=>p.name);res.yn=by(1);res.nn=by(0)}
-      const tally=mk('tally',{y:vr.yes,no:vr.no,m:vr.miss}),an=annDay([tally],res);
-      let o;
-      if(!vr.out)o=[mk('saved',{n:tn})];
-      else{
-        /* Gancho onLynch de la ficha: algunos roles sobreviven a la primera votación (y pueden quedar revelados o sin voto). */
-        const tp=P(v.target),lo=tp?lynchOutcome(tp):{dies:true};
-        if(lo.dies){const k=await kill([{id:v.target,why:(n,g)=>mk('lynched',{n,g}),cause:'lynch'}],an);o=k.all;if(an.said)sp=k.rest}
+      const dp=dayReq();
+      if(dp){
+        const id=dp.id,tg=DACT[id],dc=R[dp.role].day;
+        await put(`dact/${id}`,null);
+        if(dc.once)await put(`mem/used/${dp.role}`,true);
+        await syncSecrets();
+        log(mk('dchron',{r:dp.role,t:[PL[tg]?.name||'?']}));
+        /* s=1: murió el objetivo (era lobo); s=0: murió quien actuó. */
+        const fx=DAYFX[dc.effect](P(id),P(tg)),an=annDay([],null);
+        const k=fx.dies?await kill([{id:fx.dies,why:n=>mk('dayfx',{e:dc.effect,s:fx.dies===tg?1:0,n}),cause:'dayfx'}],an):{all:[],rest:[]};
+        m=k.all.length?k.all:mk('nothing');sp=k.all.length?k.rest:m;
+        pubLog(m);
+      }else{
+        closeV=false;voteEnd=null;voteRem=null;voteAt=0;
+        const v=VOTE,A=alive(),vr=voteResult(v.votes,A),tn=PL[v.target]?.name||'?',tg=PL[v.target]?.g;
+        VOTE=VRAW=null;await put('vote',null);await put('ballots',null);
+        AMB.fx(vr.out?'eliminado':'salvado');
+        log(mk('votelog',{t:tn,g:tg,y:vr.yes,no:vr.no,m:vr.miss,out:vr.out}));
+        res={t:tn,...(tg?{g:tg}:{}),...vr,at:Date.now()};
+        if(CFGR.openVote){const vs=v.votes||{},by=x=>A.filter(p=>vs[p.id]===x).map(p=>p.name);res.yn=by(1);res.nn=by(0)}
+        const tally=mk('tally',{y:vr.yes,no:vr.no,m:vr.miss}),an=annDay([tally],res);
+        let o;
+        if(!vr.out)o=[mk('saved',{n:tn})];
         else{
-          const w={[`rooms/${code}/players/${v.target}/spared`]:true};
-          if(lo.reveal)w[`rooms/${code}/players/${v.target}/shown`]=tp.role;
-          if(lo.noVote)w[`rooms/${code}/players/${v.target}/novote`]=true;
-          await update(ref(db),w);
-          const tx=[mk('spare',{r:tp.role,n:tn,g:tg}),lo.reveal?mk('was',{r:tp.role,g:tg}):null].filter(Boolean);
-          log(tx);o=tx;
+          /* Gancho onLynch de la ficha: algunos roles sobreviven a la primera votación (y pueden quedar revelados o sin voto). */
+          const tp=P(v.target),lo=tp?lynchOutcome(tp):{dies:true};
+          if(lo.dies){const k=await kill([{id:v.target,why:(n,g)=>mk('lynched',{n,g}),cause:'lynch'}],an);o=k.all;if(an.said)sp=k.rest}
+          else{
+            const w={[`rooms/${code}/players/${v.target}/spared`]:true};
+            if(lo.reveal)w[`rooms/${code}/players/${v.target}/shown`]=tp.role;
+            if(lo.noVote)w[`rooms/${code}/players/${v.target}/novote`]=true;
+            await update(ref(db),w);
+            const tx=[mk('spare',{r:tp.role,n:tn,g:tg}),lo.reveal?mk('was',{r:tp.role,g:tg}):null].filter(Boolean);
+            log(tx);o=tx;
+          }
         }
+        m=[...o,tally];
+        pubLog(m);
+        /* Si ya se anunció antes del disparo (con el recuento), solo falta decir lo que pasó después. */
+        if(sp===undefined)sp=m;
       }
-      m=[...o,tally];
-      /* Si ya se anunció antes del disparo (con el recuento), solo falta decir lo que pasó después. */
-      if(sp===undefined)sp=m;
     }
-    if(VOTE&&((PL[VOTE.target]&&!PL[VOTE.target].alive)||(VOTE.status==='second'&&PL[VOTE.opener]&&!PL[VOTE.opener].alive))){VOTE=VRAW=null;await put('vote',null);await put('ballots',null)}
-    await put('s',{phase:'day',n:N,msg:m,sus:susTxt||null,until:dayEnd||null,res});
+    if(VOTE&&((PL[VOTE.target]&&!PL[VOTE.target].alive)||(VOTE.status==='second'&&PL[VOTE.opener]&&!PL[VOTE.opener].alive))){VOTE=VRAW=null;voteEnd=null;voteRem=null;voteAt=0;await put('vote',null);await put('ballots',null)}
+    await put('s',dayS(m,res));
     const hasSp=(Array.isArray(sp)?sp:[sp]).length>0;
     if(winner()){pre=hasSp?sp:'';return m}
     if(hasSp)say(sp);
@@ -1856,7 +2013,7 @@ async function rematch(){
   ['secret','act','dact','sus','pack','vote','ballots','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
   Object.keys(PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
-  skip=false;goSleep=false;closeV=false;lv='';susTxt='';pre=null;dayEnd=null;timerSaid=0;tickSaid=0;timerDrawn=null;stepSeen={};LOG=[];BOTQ.clear();
+  skip=false;goSleep=false;closeV=false;dropReq=null;paused=false;pauseHook=null;lv='';susTxt='';pre=null;dayEnd=null;dayRem=null;voteEnd=null;voteRem=null;voteAt=0;timerSaid=0;tickSaid=0;timerDrawn=null;stepSeen={};LOG=[];PUB=[];BOTQ.clear();
   await update(ref(db),u);
 }
 
@@ -1931,7 +2088,7 @@ async function boot(){
     return home(T('No existe esa sala.'));
   }
   const s0=ld();
-  if(s0&&(!SALA||s0.code===SALA)){
+  if(s0&&(!SALA||s0.code===SALA)&&(!SHARED_DECK||s0.isHost)){
     $.innerHTML=`<div class="hero" id="rcx"><h1>Auto-Werewolf</h1><p class="sub">${T('Reconectando con tu sala…')}</p></div><button class="btn alt" id="rc">${T('Cancelar y volver al inicio')}</button>`;
     let go=true;
     on('rc',()=>{go=false;forget();home()});

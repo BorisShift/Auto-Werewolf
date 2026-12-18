@@ -393,8 +393,9 @@ export function resolveNight(q,roles,hits={}){
 }
 
 /* ---------- Muertes ---------- */
-/* ¿Qué hace este jugador al morir por esta causa? (null si nada) */
+/* ¿Qué hace este jugador al morir por esta causa? (null si nada; por abandono no dispara) */
 export function deathAction(p,cause){
+  if(cause==='drop')return null;
   const d=R[p.role]?.onDeath;if(!d)return null;
   if(d.causes&&!d.causes.includes(cause))return null;
   return d.action;
@@ -503,3 +504,30 @@ export const balance=deck=>deck.reduce((s,k)=>s+weight(k),0);
 export const balanceLevel=b=>b<=-8?'lobos2':b<=-4?'lobos1':b<4?'par':b<8?'aldea1':'aldea2';
 /* Conteo de roles en juego, para mostrarlo a todos sin decir quién tiene cada uno. */
 export const deckCount=deck=>deck.reduce((c,r)=>(c[r]=(c[r]||0)+1,c),{});
+/* Codifica y decodifica un mazo para compartirlo por enlace (?mazo=2.vidente,doctor,mason:2~Nombre). */
+export function encodeDeck(wolves,roles,name=''){
+  const w=Math.min(20,Math.max(1,Math.floor(+wolves||1)));
+  const r=specials().map(k=>{const n=Math.min(maxCopies(k),Math.max(0,Math.floor(+(roles||{})[k]||0)));return n?(n>1?`${k}:${n}`:k):''}).filter(Boolean).join(',');
+  const nm=String(name||'').trim().slice(0,30);
+  return `${w}.${r}${nm?`~${nm}`:''}`;
+}
+export function parseDeck(raw){
+  if(typeof raw!=='string'||!raw.trim())return null;
+  const ti=raw.indexOf('~');
+  const head=ti>=0?raw.slice(0,ti):raw,name=ti>=0?raw.slice(ti+1).trim().slice(0,30):'';
+  const dot=head.indexOf('.');
+  if(dot<1)return null;
+  const w=Number(head.slice(0,dot));
+  if(!Number.isInteger(w)||w<1||w>20)return null;
+  const roles={},sp=new Set(specials()),rest=head.slice(dot+1);
+  if(rest){
+    for(const part of rest.split(',')){
+      if(!part)continue;
+      const [k,c]=part.split(':');
+      if(!sp.has(k))continue;
+      const n=c===undefined?1:Number(c);
+      if(Number.isInteger(n)&&n>0)roles[k]=Math.min(maxCopies(k),n);
+    }
+  }
+  return {wolves:w,roles,name};
+}
