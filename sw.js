@@ -4,8 +4,8 @@
    - Librerías de Firebase, la del QR y fuentes (tienen la versión en la dirección y no cambian): primero la copia guardada.
    - Todo lo demás (la base de datos en tiempo real, App Check, reCAPTCHA) no se toca.
    Al cambiar la lista de archivos o la estrategia, subí el número de VERSION para que se renueve la caché. */
-const VERSION='auto-werewolf-v3';
-const SHELL=['./','./index.html','./engine.js','./i18n.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
+const VERSION='auto-werewolf-v4';
+const SHELL=['./','./index.html','./styles.css','./app.js','./firebase.js','./audio.js','./speech.js','./summary.js','./engine.js','./i18n.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
 const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator\/)/;
 /* Librería del QR de la mesa: se guarda al instalar, así el QR aparece aunque la mesa pierda la conexión.
    Si no se puede descargar en ese momento, la instalación sigue igual y se guarda la primera vez que se use. */
