@@ -34,7 +34,7 @@ jobs:
       - name: Preparar los archivos del sitio
         run: |
           mkdir _site
-          cp -r index.html engine.js i18n.js sw.js manifest.webmanifest icons _site/
+          cp -r index.html styles.css app.js firebase.js audio.js speech.js summary.js engine.js i18n.js sw.js manifest.webmanifest icons _site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
