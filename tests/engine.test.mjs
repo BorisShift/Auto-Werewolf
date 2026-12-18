@@ -611,3 +611,12 @@ test('validChoice: la mesa rechaza elecciones que la pantalla no ofrece', ()=>{
   assert.ok(!validChoice(perro,'lobo','a',A,{}),'opción inventada');
   assert.ok(!validChoice(null,'c','a',A,{}),'quien no actúa en este turno');
 });
+
+test('deathChain: si linchan al Curtidor, su amante Cazador no dispara', async ()=>{
+  const ps=[...love(p('t','curtidor'),p('h','cazador')),p('w','lobo'),p('v','aldeano')];
+  let shotCalled=false;
+  const r=await deathChain(ps,[{id:'t',cause:'lynch'}],{shoot:()=>{shotCalled=true;return 'w'}});
+  assert.deepEqual(r.dead,['t','h']);
+  assert.equal(shotCalled,false);
+  assert.deepEqual(r.shots,[]);
+});
