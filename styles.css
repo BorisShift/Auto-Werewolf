@@ -150,6 +150,8 @@ body.view .tmr b{font-size:calc(56px * var(--vs))}
 body.view .verdict{font-size:calc(26px * var(--vs))}
 body.view .ph.win h1{font-size:calc(46px * var(--vs))}
 body.view .ph.win .msg{font-size:calc(18px * var(--vs))}
+body.view .dchip,body.view .slpbar{font-size:calc(14px * var(--vs))}
+body.view .slpbar{margin-top:14px;padding:10px 14px}
 #hdr .ib.txt{width:auto;padding:0 10px;font-size:13px;font-weight:700}
 
 /* ---------- Código de sala ---------- */
