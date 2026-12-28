@@ -2,7 +2,7 @@
    Pantalla de la mesa (host): selector de roles, mazos guardados y vistas de partida.
    ============================================================ */
 import {R,specials,maxCopies,setupIssue,fullDeck,minPlayers,balance,balanceLevel} from "./engine.js";
-import {T,RT,rn,G,lines,winText,setupText,rolesSummary} from "./i18n.js";
+import {LANG,T,RT,rn,G,lines,winText,setupText,rolesSummary} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {unlockAudio,rateLabel,stepRate,setFastSpeech,setVoicePref,refreshVoiceUI,say} from "./speech.js";
 import {APP,CFG,SIM,$,esc,on,pick,okInt,cleanRoles,saveCfg,put,ls,alive,nm,spList,shownName,emb,ping,hooks} from "./state.js";
@@ -15,6 +15,7 @@ const roleGroups=()=>{const sp=specials();return [
   {id:'lobos',t:T('Lobos'),ks:sp.filter(k=>R[k].team==='lobos')},
   {id:'solo',t:T('Bando propio o variable'),ks:sp.filter(k=>R[k].team==='solo'||R[k].team==='neutral'||R[k].lobbyGroup==='variable')}]};
 const openGroups={aldea:true};
+const openAcc={};
 const BALTX={lobos2:'Mucha ventaja para los lobos',lobos1:'Leve ventaja para los lobos',par:'Bastante parejo',aldea1:'Leve ventaja para la aldea',aldea2:'Mucha ventaja para la aldea'};
 
 function roleCard(k){
@@ -131,12 +132,17 @@ function presetsCard(){
     }catch(e){}
   }
   const now=deckKey(CFG.wolves,CFG.roles),cur=PRESETS.find(p=>p.id===curPreset),mod=cur&&deckKey(cur.wolves,cur.roles)!==now;
-  const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><div><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button> · <button class="more" data-msh="${p.id}" aria-label="${T('Compartir {n}',{n:esc(p.name)})}">${T('Compartir')}</button></div></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
-  return `<h2>${T('Mazos guardados')}</h2><p class="sub">${T('Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.')}</p><div class="mzl">${rows}</div>
+  const activeP=PRESETS.find(p=>deckKey(p.wolves,p.roles)===now);
+  const mzMeta=document.getElementById('mzMeta');
+  if(mzMeta){
+    mzMeta.textContent=activeP?activeP.name:T(PRESETS.length===1?'1 mazo':'{n} mazos',{n:PRESETS.length});
+    mzMeta.classList.toggle('ac',!!activeP);
+  }
+  const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><div class="mzlinks"><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button>·<button class="more" data-msh="${p.id}" aria-label="${T('Compartir {n}',{n:esc(p.name)})}">${T('Compartir')}</button></div></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
+  return `<p class="sub" style="margin-top:8px">${T('Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.')}</p><div class="mzl">${rows}</div>
     ${mod?`<p class="sub mzm">${T('Cambiaste los roles de «{n}».',{n:esc(cur.name)})}</p><div class="mzact"><button class="btn" data-ms="upd">${T('Guardar los cambios')}</button><button class="btn alt" data-ms="new">${T('Guardar como mazo nuevo')}</button></div>`
       :`<button class="btn alt" data-ms="new">${T('Guardar los roles elegidos como mazo')}</button>`}
-    <button class="btn alt" data-msh="cur">${T('Copiar enlace del mazo actual')}</button>
-    <div class="mzact"><button class="btn alt" data-mx="exp">${T('Exportar mazos')}</button><button class="btn alt" data-mx="imp">${T('Importar mazos')}</button></div>
+    <div class="mzbar"><button class="btn alt" data-msh="cur">${T('Copiar enlace del mazo actual')}</button><button class="btn alt" data-mx="exp">${T('Exportar mazos')}</button><button class="btn alt" data-mx="imp">${T('Importar mazos')}</button></div>
     <input type="file" id="mzF" accept=".json,application/json" hidden>
     ${mzMsg?`<p class="sub" style="margin-top:8px">${esc(mzMsg)}</p>`:''}`;
 }
@@ -191,6 +197,12 @@ function presetSheet(id){
 
 const stepper=(id,label,val,hint='')=>`<div class="set"><span class="ot"><b>${label}</b>${hint?`<small>${hint}</small>`:''}</span><span class="step"><button id="${id}m" aria-label="${T('Menos')}">−</button><b id="${id}v">${val}</b><button id="${id}p" aria-label="${T('Más')}">+</button></span></div>`;
 const opt=(id,on,t,d='')=>`<label class="opt"><span class="ot"><b>${t}</b>${d?`<small>${d}</small>`:''}</span><input type="checkbox" id="${id}" ${on?'checked':''}><i class="sw" aria-hidden="true"></i></label>`;
+const rulesMeta=()=>{
+  const onCnt=[CFG.docNoRepeat,CFG.reveal,CFG.openVote,CFG.timer].filter(Boolean).length;
+  const parts=[CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')];
+  if(onCnt)parts.push(T(onCnt===1?'1 activa':'{n} activas',{n:onCnt}));
+  return parts.join(' · ');
+};
 
 export function drawHost(){
   const S=APP.S,PL=APP.PL,VOTE=APP.VOTE,p=S.phase;
@@ -199,48 +211,55 @@ export function drawHost(){
       $.innerHTML=`<div class="cols lt"><div>
       <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(APP.code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Cada jugador escanea el QR con la cámara del celular, o entra con este código.')}</p></div>
       <div class="card"><div class="ch"><h2>${T('Jugadores')}</h2><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
-      <div class="card"><h2>${T('Vista para el proyector')}</h2><p class="sub">${T('Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.')}</p><a class="btn alt" href="${esc(viewURL())}" target="_blank" rel="noopener">${T('Abrir la vista para el proyector')}</a></div>
+      <div class="card projcard"><span class="ai">${ic('tv')}</span><div class="pt"><h2>${T('Vista para el proyector')}</h2><p>${T('Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.')}</p></div><a class="btn alt" href="${esc(viewURL())}" target="_blank" rel="noopener">${T('Abrir la vista para el proyector')}</a></div>
       ${SIM?`<div class="card sim"><div class="ch"><h2>${T('Simulación')}</h2><span class="tag">${T('prueba')}</span></div><p class="sub">${T('Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.')}</p>
         <div class="grid"><button id="b1">${T('Agregar 1 bot')}</button><button id="b5">${T('Agregar 5 bots')}</button></div>
         <div style="margin-top:12px">${opt('fa',APP.FAST,T('Narración rápida'),T('Sin voz y con pausas mínimas.'))}${opt('au',APP.AUTO,T('Autojuego'),T('Los bots votan y la mesa pasa a la noche sola.'))}</div></div>`:''}
-      <div class="card"><h2>${T('Narrador')}</h2><label class="fl">${T('Idioma')}</label>${langSw('l')}<p class="sub" style="font-size:13px">${T('La mesa narra en el idioma elegido en este dispositivo. Cada jugador puede elegir el suyo en su celular.')}</p>
+      <details class="card acc" data-acc="narrator"${openAcc.narrator?' open':''}><summary><span class="ai">${ic('mic')}</span><h2>${T('Narrador')}</h2><span class="acc-meta" id="nMeta">${LANG.toUpperCase()} · ${esc(rateLabel())}</span></summary>
+        <div class="acc-body"><label class="fl">${T('Idioma')}</label>${langSw('l')}<p class="sub" style="font-size:13px">${T('La mesa narra en el idioma elegido en este dispositivo. Cada jugador puede elegir el suyo en su celular.')}</p>
         ${bilSw()}
         <label class="fl" for="vs">${T('Voz')}</label><select id="vs"></select><p class="sub" id="vh" style="font-size:13px"></p>
         ${stepper('vr',T('Velocidad de la voz'),rateLabel(),T('Más lenta ayuda a quienes están aprendiendo el idioma.'))}
-        <button class="btn alt" id="vt" style="margin-top:8px">${ic('vol')}${T('Probar voz')}</button></div>
-      <div class="card"><h2>${T('Sonido')}</h2>
-        <div class="volr"><div class="volh"><span>${T('Música ambiental')}</span><b id="vbv">${Math.round(AMB.getBedVol()*100)}%</b></div><input type="range" class="rng" id="vb" min="0" max="100" step="5" value="${Math.round(AMB.getBedVol()*100)}" aria-label="${T('Música ambiental')}"></div>
+        <button class="btn alt" id="vt" style="margin-top:8px">${ic('vol')}${T('Probar voz')}</button></div></details>
+      <details class="card acc" data-acc="sound"${openAcc.sound?' open':''}><summary><span class="ai">${ic('vol')}</span><h2>${T('Sonido')}</h2><span class="acc-meta" id="sMeta">${Math.round(AMB.getBedVol()*100)}% · ${Math.round(AMB.getFxVol()*100)}%</span></summary>
+        <div class="acc-body"><div class="volr"><div class="volh"><span>${T('Música ambiental')}</span><b id="vbv">${Math.round(AMB.getBedVol()*100)}%</b></div><input type="range" class="rng" id="vb" min="0" max="100" step="5" value="${Math.round(AMB.getBedVol()*100)}" aria-label="${T('Música ambiental')}"></div>
         <div class="volr"><div class="volh"><span>${T('Efectos de sonido')}</span><b id="vfv">${Math.round(AMB.getFxVol()*100)}%</b></div><input type="range" class="rng" id="vf" min="0" max="100" step="5" value="${Math.round(AMB.getFxVol()*100)}" aria-label="${T('Efectos de sonido')}"></div>
         <p class="ast" id="ast"><i></i><span></span></p>
-        <button class="btn alt" id="fxT" style="margin-top:10px">${ic('vol')}${T('Probar efecto')}</button></div>
+        <button class="btn alt" id="fxT" style="margin-top:10px">${ic('vol')}${T('Probar efecto')}</button></div></details>
       </div><div>
-      <div class="card"><h2>${T('Reglas de la partida')}</h2><div style="margin-top:6px">
-        ${opt('dr',CFG.docNoRepeat,T('El Doctor no repite objetivo'),T('No puede proteger a la misma persona dos noches seguidas.'))}
-        ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
-        ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
-        ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
-        ${stepper('st2',T('Tiempo para secundar'),CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite'),T('Si nadie secunda un pedido de votación a tiempo, se cancela solo.'))}
-        ${stepper('vt2',T('Tiempo para votar'),CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite'),T('Si se acaba el tiempo, la votación se cierra con los votos actuales.'))}
-        ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
-        ${stepper('tm',T('Minutos por día'),CFG.tmin)}
-      </div></div>
-      <div class="card" id="mz"></div>
+      <details class="card acc" data-acc="rules"${openAcc.rules?' open':''}><summary><span class="ai">${ic('sliders')}</span><h2>${T('Reglas de la partida')}</h2><span class="acc-meta" id="rMeta">${esc(rulesMeta())}</span></summary>
+        <div class="acc-body">
+          <p class="subh">${T('Opciones')}</p>
+          ${opt('dr',CFG.docNoRepeat,T('El Doctor no repite objetivo'),T('No puede proteger a la misma persona dos noches seguidas.'))}
+          ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
+          ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
+          <p class="subh">${T('Tiempos')}</p>
+          ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
+          ${stepper('st2',T('Tiempo para secundar'),CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite'),T('Si nadie secunda un pedido de votación a tiempo, se cancela solo.'))}
+          ${stepper('vt2',T('Tiempo para votar'),CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite'),T('Si se acaba el tiempo, la votación se cierra con los votos actuales.'))}
+          ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
+          ${stepper('tm',T('Minutos por día'),CFG.tmin)}
+        </div></details>
+      <details class="card acc" data-acc="decks"${openAcc.decks?' open':''}><summary><span class="ai">${ic('layers')}</span><h2>${T('Mazos guardados')}</h2><span class="acc-meta" id="mzMeta"></span></summary>
+        <div class="acc-body" id="mz"></div></details>
       ${rolesPicker()}
       </div></div>
       <div class="startbar"><div class="in"><div class="err" id="er"></div><button class="btn" id="go">${T('Iniciar partida')}</button></div></div>`;
+      $.querySelectorAll('.card.acc').forEach(d=>d.addEventListener('toggle',()=>{openAcc[d.dataset.acc]=d.open}));
       bindPresets();bindRoles();
       showQR();
-      document.getElementById('dr').onchange=ev=>{CFG.docNoRepeat=ev.target.checked;saveCfg()};
-      document.getElementById('rv').onchange=ev=>{CFG.reveal=ev.target.checked;saveCfg()};
-      document.getElementById('ov2').onchange=ev=>{CFG.openVote=ev.target.checked;saveCfg()};
-      document.getElementById('tm').onchange=ev=>{CFG.timer=ev.target.checked;saveCfg()};
+      const syncRulesMeta=()=>{const el=document.getElementById('rMeta');if(el)el.textContent=rulesMeta()};
+      document.getElementById('dr').onchange=ev=>{CFG.docNoRepeat=ev.target.checked;saveCfg();syncRulesMeta()};
+      document.getElementById('rv').onchange=ev=>{CFG.reveal=ev.target.checked;saveCfg();syncRulesMeta()};
+      document.getElementById('ov2').onchange=ev=>{CFG.openVote=ev.target.checked;saveCfg();syncRulesMeta()};
+      document.getElementById('tm').onchange=ev=>{CFG.timer=ev.target.checked;saveCfg();syncRulesMeta()};
       const setW=v=>{CFG.wolves=Math.min(20,Math.max(1,v));refreshRoles()};
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
-      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
+      const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite');syncRulesMeta()};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
-      const setSt=v=>{CFG.stime=Math.min(120,Math.max(0,v));saveCfg();document.getElementById('st2v').textContent=CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite')};
+      const setSt=v=>{CFG.stime=Math.min(120,Math.max(0,v));saveCfg();document.getElementById('st2v').textContent=CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite');syncRulesMeta()};
       on('st2m',()=>setSt(CFG.stime-15));on('st2p',()=>setSt(CFG.stime+15));
-      const setVt=v=>{CFG.vtime=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('vt2v').textContent=CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite')};
+      const setVt=v=>{CFG.vtime=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('vt2v').textContent=CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite');syncRulesMeta()};
       on('vt2m',()=>setVt(CFG.vtime-15));on('vt2p',()=>setVt(CFG.vtime+15));
       const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));saveCfg();document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
       document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin});
@@ -253,7 +272,7 @@ export function drawHost(){
       refreshVoiceUI();
       document.getElementById('vs').onchange=ev=>setVoicePref(ev.target.value);
       on('vt',()=>{AMB.init();say(pick(lines().night),true)});
-      const setR=d=>{document.getElementById('vrv').textContent=stepRate(d)};
+      const setR=d=>{const lbl=stepRate(d);document.getElementById('vrv').textContent=lbl;const nm=document.getElementById('nMeta');if(nm)nm.textContent=`${LANG.toUpperCase()} · ${lbl}`};
       on('vrm',()=>setR(-1));on('vrp',()=>setR(1));
       const refreshAudioUI=()=>{
         const el=document.getElementById('ast');if(!el)return;
@@ -262,8 +281,9 @@ export function drawHost(){
         sp.textContent=!st.started?T('Los sonidos se cargan al abrir o probar el audio.'):st.done<st.total?T('Cargando sonidos ({a}/{b})…',{a:st.ok,b:st.total}):st.ok===st.total?T('Sonidos listos ({a}/{b})',{a:st.ok,b:st.total}):T('Algunos sonidos no cargaron ({a}/{b})',{a:st.ok,b:st.total});
       };
       AMB.onStatus(refreshAudioUI);refreshAudioUI();
-      document.getElementById('vb').oninput=ev=>{const v=+ev.target.value;document.getElementById('vbv').textContent=v+'%';AMB.setBedVol(v/100)};
-      document.getElementById('vf').oninput=ev=>{const v=+ev.target.value;document.getElementById('vfv').textContent=v+'%';AMB.setFxVol(v/100)};
+      const syncSMeta=()=>{const el=document.getElementById('sMeta');if(el)el.textContent=`${Math.round(AMB.getBedVol()*100)}% · ${Math.round(AMB.getFxVol()*100)}%`};
+      document.getElementById('vb').oninput=ev=>{const v=+ev.target.value;document.getElementById('vbv').textContent=v+'%';AMB.setBedVol(v/100);syncSMeta()};
+      document.getElementById('vf').oninput=ev=>{const v=+ev.target.value;document.getElementById('vfv').textContent=v+'%';AMB.setFxVol(v/100);syncSMeta()};
       on('fxT',()=>{AMB.init();AMB.fx('aullido');refreshAudioUI()});
       on('go',e=>{
         const err=setupText(setupIssue(ls().length,CFG.wolves,spList()));

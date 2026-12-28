@@ -541,7 +541,7 @@ const EN={
   'No hay voces en inglés en este dispositivo':'There are no English voices on this device',
   'Voz neural detectada: suena natural.':'Neural voice detected: it sounds natural.',
   'Esta voz es del sistema y puede sonar robótica. Para la más natural, usá Microsoft Edge en una computadora: trae voces neurales gratuitas, incluso en español de Paraguay.':'This is a system voice and it may sound robotic. For the most natural one, use Microsoft Edge on a computer: it includes free neural voices in English.',
-  'Reglas de la partida':'Game rules','El Doctor no repite objetivo':"The Doctor can't repeat a target",
+  'Reglas de la partida':'Game rules','Opciones':'Options','Tiempos':'Timers','1 activa':'1 on','{n} activas':'{n} on','El Doctor no repite objetivo':"The Doctor can't repeat a target",
   'No puede proteger a la misma persona dos noches seguidas.':'They cannot protect the same person two nights in a row.',
   'Revelar el rol de cada eliminado':"Reveal each eliminated player's role",'Al morir, todos ven qué carta tenía.':'When someone dies, everyone sees their card.',
   'Votación a la vista':'Open voting','Se ve en vivo quién vota a favor y quién en contra.':'Everyone sees live who votes for and who votes against.',
@@ -637,7 +637,7 @@ const EN={
   'Calculado para los {n} jugadores de la sala.':'Calculated for the {n} players in the room.',
   'Es una estimación: sirve de guía, no es exacta.':'It is an estimate: use it as a guide, not as an exact measure.',
   /* Mazos guardados */
-  'Mazos guardados':'Saved decks','Clásico':'Classic','Intermedio':'Intermediate','Avanzado':'Advanced','Caos':'Chaos',
+  'Mazos guardados':'Saved decks','1 mazo':'1 deck','{n} mazos':'{n} decks','Clásico':'Classic','Intermedio':'Intermediate','Avanzado':'Advanced','Caos':'Chaos',
   'Exportar mazos':'Export decks','Importar mazos':'Import decks','Se importaron {n} mazos.':'Imported {n} decks.','Se importó 1 mazo.':'Imported 1 deck.','No se encontraron mazos nuevos en el archivo.':'No new decks found in the file.','El archivo no contiene una lista de mazos válida.':'The file does not contain a valid deck list.',
   '1 lobo':'1 werewolf','{n} lobos':'{n} werewolves','desde {n} jugadores':'{n}+ players',
   'Usar':'Use','En uso':'In use','Editar':'Edit','Editar {n}':'Edit {n}','Compartir':'Share','Compartir {n}':'Share {n}','¡Enlace copiado!':'Link copied!','Copiar enlace del mazo actual':'Copy link for current deck','Copiá este enlace para compartir el mazo:':'Copy this link to share the deck:','Mazo cargado desde el enlace':'Deck loaded from link','Mazo cargado desde el enlace: «{n}»':'Deck loaded from link: “{n}”','Todavía no hay mazos guardados.':'There are no saved decks yet.',

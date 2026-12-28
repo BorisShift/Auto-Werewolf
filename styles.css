@@ -132,9 +132,29 @@ body.view .ph.win .msg{font-size:calc(18px * var(--vs))}
 #hdr .ib.txt{width:auto;padding:0 10px;font-size:13px;font-weight:700}
 
 /* ---------- Código de sala ---------- */
-.code{display:flex;gap:10px;justify-content:center;margin:6px 0 4px}
-.code b{width:56px;height:68px;display:grid;place-items:center;font:700 36px var(--disp);border-radius:12px;background:var(--surface2);border:1px solid var(--line2);color:var(--ac)}
-.joincard{text-align:center}
+.code{display:flex;gap:10px;justify-content:center;margin:8px 0 6px}
+.code b{width:56px;height:68px;display:grid;place-items:center;font:700 36px var(--disp);border-radius:14px;background:linear-gradient(180deg,var(--surface2),color-mix(in srgb,var(--bg) 55%,var(--surface2)));border:1px solid color-mix(in srgb,var(--ac) 30%,var(--line2));color:var(--ac);box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.joincard{text-align:center;background:radial-gradient(120% 80% at 50% 0%,color-mix(in srgb,var(--acsoft) 90%,transparent),transparent 65%),var(--surface);border-color:color-mix(in srgb,var(--ac) 22%,var(--line))}
+/* Tarjetas desplegables del lobby (Reglas, Mazos, Narrador, Sonido) */
+.card.acc{padding:0;overflow:hidden;transition:border-color .2s}
+.card.acc:hover{border-color:var(--line2)}
+.card.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:15px 18px;user-select:none}
+.card.acc>summary::-webkit-details-marker{display:none}
+.card.acc>summary .ai{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:var(--acsoft);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 22%,transparent)}
+.card.acc>summary .ai svg.i{width:17px;height:17px}
+.card.acc>summary h2{margin:0;font-size:15.5px;font-weight:650;flex:1;min-width:0}
+.card.acc>summary .acc-meta{font-size:12.5px;font-weight:600;color:var(--mut);padding:3px 10px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
+.card.acc>summary .acc-meta.ac{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 35%,transparent);background:var(--acsoft)}
+.card.acc>summary::after{content:'';flex:none;width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .2s;margin:-4px 2px 0 4px}
+.card.acc[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+.card.acc .acc-body{padding:4px 18px 18px;border-top:1px solid var(--line)}
+.subh{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ac);margin:14px 0 4px}
+.subh:first-child{margin-top:10px}
+.projcard{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.projcard .ai{display:inline-grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--acsoft);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 22%,transparent)}
+.projcard .pt{flex:1;min-width:0}.projcard h2{margin:0;font-size:15px}.projcard p{margin:2px 0 0;font-size:12.5px;color:var(--mut);line-height:1.4}
+.projcard .btn{width:auto;margin:0;padding:9px 14px;font-size:13px;white-space:nowrap}
+@media(max-width:480px){.projcard{flex-wrap:wrap}.projcard .btn{width:100%}}
 
 /* ---------- Carta del jugador ---------- */
 .cardbtn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-height:210px;margin-top:16px;padding:28px 16px;border-radius:20px;border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);color:var(--fg);background:repeating-linear-gradient(135deg,transparent 0 14px,color-mix(in srgb,var(--ac) 7%,transparent) 14px 15px),linear-gradient(160deg,var(--surface2),var(--surface));box-shadow:var(--shadow)}
@@ -295,13 +315,18 @@ body.host .msg.tr{font-size:22px}
 .ball{display:flex;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
 .bal .sub{font-size:12.5px;margin:8px 0 0;line-height:1.45}
 /* Mazos guardados */
-.mzl{margin-top:6px}
-.mzr{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.mzr .rb{flex:1;min-width:0}.mzr b{display:block;font-size:14.5px}.mzr p{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--mut)}
+.mzl{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.mzr{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);transition:border-color .2s,background-color .2s}
+.mzr:hover{border-color:var(--line2)}
+.mzr .rb{flex:1;min-width:0}.mzr b{display:block;font-size:14.5px}.mzr p{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--mut)}
+.mzr.on{border-color:color-mix(in srgb,var(--ac) 65%,transparent);background:color-mix(in srgb,var(--acsoft) 65%,var(--surface2))}
 .mzr.on b{color:var(--ac)}.mzr.on .tog{background:var(--ac);color:var(--acfg);border-color:transparent}
-.mzb{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+.mzb{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.mzb .mzlinks{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--mut)}
 .mzm{margin-top:12px}
 .mzact{display:flex;gap:10px}
+.mzbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.mzbar button{flex:1;min-width:130px;margin:0;padding:9px 12px;font-size:13px;font-weight:600}
 .volr{padding:10px 0;border-top:1px solid var(--line)}.volr:first-of-type{border-top:0;padding-top:4px}
 .volh{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;margin-bottom:6px}.volh b{font-variant-numeric:tabular-nums;color:var(--ac);font-size:13px}
 input[type="range"].rng{width:100%;padding:0;border:0;background:transparent;accent-color:var(--ac);cursor:pointer;height:22px}
