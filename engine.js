@@ -210,6 +210,14 @@ export const R={
     cases:["Tu muerte enfurece a la manada por cualquier causa (votación, agua bendita, disparo, amor o ataque nocturno).", "La noche siguiente a tu muerte, los lobos eligen a dos jugadores distintos (si solo queda un objetivo posible, eligen uno).", "El agua bendita te mata y la Vidente te ve como Lobo cachorro."],
    team:'lobos',w:-8,pack:true,joins:['lobo'],onDeath:{action:'frenzy'},
     desc:'Atacás con la manada. Si morís, la noche siguiente los lobos devoran a dos víctimas.'},
+  lobo_alfa:{n:'Lobo alfa',
+    abbr:"LA",how:"Sos un lobo más: atacás con la manada cada noche. Además, una sola vez en la partida podés infectar a la víctima de los lobos: en vez de morir, se convierte en Lobo en secreto.",
+    cases:["Te despertás justo después de la manada y decidís si infectar a su víctima de esa noche o guardar el poder.", "Si el Doctor protege a la víctima o el Guardaespaldas la cuida, la infección falla. Tampoco afecta al Asesino en serie.", "Quien se convierte recibe un aviso privado al amanecer y caza con la manada desde la noche siguiente.", "El agua bendita te mata y la Vidente te ve como Lobo alfa."],
+   team:'lobos',w:-9,pack:true,joins:['lobo'],
+    desc:'Atacás con la manada y, una vez por partida, podés convertir a la víctima de los lobos en un lobo más.',
+    night:{order:3.1,prio:29,once:true,optional:true,effect:'bite',call:'Lobo alfa',ask:'Podés infectar a la víctima de la manada esta noche.',
+      lines:['Un gruñido grave resuena entre los árboles.','El líder de la manada acecha en silencio.'],
+      targets:()=>[],chron:t=>`🩸 El Lobo alfa infectó a ${t}.`}},
   /* ----- Solitarios y bandos propios ----- */
   asesino:{n:'Asesino en serie',
     abbr:"AS",how:"Jugás solo. Cada noche elegís a una víctima.",
@@ -221,6 +229,16 @@ export const R={
       lines:['Un cuchillo brilla bajo la luna.','Alguien camina solo por el pueblo, y no está de paseo.'],
       killText:(n,g)=>`${n} fue asesinad${g==='f'?'a':'o'}.`,
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🔪 El Asesino en serie eligió a ${t}.`}},
+  piromano:{n:'Pirómano',
+    abbr:"Pr",how:"Jugás solo. Cada noche podés rociar con gasolina a un jugador o prender fuego para eliminar a la vez a todos los jugadores rociados.",
+    cases:["Quien es rociado no recibe ningún aviso.", "Podés prender fuego cualquier noche en la que haya al menos un jugador vivo rociado.", "El Doctor, el Guardaespaldas y el Anciano pueden frenar el fuego como cualquier ataque nocturno.", "Mientras sigas con vida, no gana ni la aldea ni los lobos. Ganás si quedás último (o con un solo rival)."],
+   team:'solo',w:-8,
+    desc:'Jugás solo. Cada noche rociás con gasolina a alguien o prendés fuego a todos los rociados a la vez.',
+    win:{prio:20,text:'El pirómano ha ganado.',check:(A,all,me)=>me.alive&&A.length<=2},
+    night:{order:6.2,prio:33,effect:'pyro',call:'Pirómano',ask:'Elegí a quién rociar con gasolina, o prendé fuego a todos los rociados.',
+      lines:['Huele a gasolina en la oscuridad.','Una chispa se enciende y se apaga entre las casas.'],
+      killText:n=>`${n} murió en el incendio del Pirómano.`,
+      targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.doused||[]).includes(x.id)),chron:t=>`🔥 El Pirómano actuó sobre ${t}.`}},
   flautista:{n:'Flautista',
     abbr:"Fl",how:"Jugás solo. Cada noche encantás hasta a dos jugadores vivos con tu música. Ganás cuando todos los demás jugadores vivos estén encantados.",
     cases:["Si solo queda un jugador vivo sin encantar, elegís a ese solo.", "Quien queda encantado recibe un aviso privado al amanecer, pero no sabe quién es el Flautista.", "No sos inmune a los lobos ni a otros ataques, y mientras sigas con vida no gana ni la aldea ni los lobos.", "Si el Tabernero te bloquea esa noche, no encantás a nadie."],
@@ -236,6 +254,13 @@ export const R={
    team:'neutral',w:-2,
     desc:'Estás harto de la vida en el pueblo: ganás solo si te eliminan por votación. Si pasa, la partida termina y pierden todos los demás.',
     win:{prio:5,text:'El curtidor ha ganado: consiguió que el pueblo votara en su contra.',check:(A,all,me)=>!!me.lynched}},
+  verdugo:{n:'Verdugo',
+    abbr:"Vd",how:"Al empezar la partida recibís un objetivo secreto en tu carta. Ganás al instante si conseguís que el pueblo elimine a tu objetivo por votación.",
+    cases:["Tu objetivo no sabe que lo estás persiguiendo.", "Si tu objetivo muere de cualquier otra forma (de noche, por disparo, agua bendita o amor), te convertís en Curtidor: pasarás a ganar solo si el pueblo te elimina a vos por votación.", "Mientras sigas con vida, no impedís que ganen la aldea o los lobos.", "Las investigaciones te muestran como “juega por su cuenta”."],
+   team:'neutral',w:-2,
+    desc:'Recibís un objetivo secreto al empezar: ganás al instante si el pueblo lo elimina por votación.',
+    win:{prio:6,text:'El verdugo ha ganado: logró que el pueblo eliminara a su objetivo.',
+      check:(A,all,me)=>{if(!me.alive)return false;const tid=linkOf(me,'target'),tp=all.find(x=>x.id===tid);return !!tp&&!!tp.lynched}}},
   perro:{n:'Perro lobo',lobbyGroup:'variable',
     abbr:"PL",how:"La primera noche, antes que nadie, elegís de qué lado jugar.",
     cases:["Quedarte con la aldea: pasás a ser un Aldeano.", "Unirte a los lobos: pasás a ser un Lobo y cazás con la manada esa misma noche.", "Si no elegís a tiempo, seguís en la aldea, sin poderes.", "Nadie más se entera de lo que elegiste."],
@@ -282,7 +307,9 @@ export const LINKS={
   love:{n:'amante',mutual:true,showRole:true,onPartnerDeath:'die',
     notice:'Las flechas de Cupido ya encontraron su destino. Durante el día, revisen su carta: si fueron elegidos, ahí van a ver de quién están enamorados y qué rol tiene.',
     deathText:n=>`${n} murió de amor.`},
-  mentor:{n:'modelo',mutual:false,showRole:false,onPartnerDeath:{convert:'lobo'}}
+  mentor:{n:'modelo',mutual:false,showRole:false,onPartnerDeath:{convert:'lobo'}},
+  target:{n:'objetivo',mutual:false,showRole:false,onPartnerDeath:{convert:'curtidor',except:['lynch']},
+    convertText:'Tu objetivo murió antes de ser eliminado por votación. Ahora sos Curtidor: ganás si el pueblo vota en tu contra.'}
 };
 export const linkOf=(p,type)=>p&&p.links?p.links[type]:undefined;
 
@@ -337,6 +364,11 @@ export function validChoice(cfg,t,me,A,ctx={},o={}){
     if(t==='heal')return !!o.victim&&!sp.heal;
     return typeof t==='string'&&!sp.kill&&ok.has(t);
   }
+  if(cfg.effect==='bite')return t==='bite'&&!!o.victim;
+  if(cfg.effect==='pyro'){
+    if(t==='ignite')return (ctx.doused||[]).some(id=>A.some(x=>x.id===id));
+    return typeof t==='string'&&ok.has(t);
+  }
   if(cfg.pick===2){
     if(ok.size===1)return typeof t==='string'&&ok.has(t);
     const a=Array.isArray(t)?t:t&&typeof t==='object'?Object.values(t):null;
@@ -349,10 +381,11 @@ export const actsIn=(role,step)=>!!stepCfg(role,step);
 
 /* Turnos de la noche N, en orden. Se llama a un rol aunque su dueño esté muerto (para no delatar nada);
    por eso `present` incluye los roles de vivos y muertos. */
-export function nightSteps(present,N){
+const SAFE_FIRST_SKIP=new Set(['kill','witch','bite']);
+export function nightSteps(present,N,o={}){
   const seen=new Set(),out=[];
   Object.entries(R)
-    .filter(([k,r])=>r.night&&present.has(k)&&(!r.night.first||N===1))
+    .filter(([k,r])=>r.night&&present.has(k)&&(!r.night.first||N===1)&&!(o.safeFirst&&N===1&&SAFE_FIRST_SKIP.has(r.night.effect)))
     .sort((a,b)=>a[1].night.order-b[1].night.order)
     .forEach(([k,r])=>{const s=r.night.step||k;if(!seen.has(s)){seen.add(s);out.push(s)}});
   return out;
@@ -386,6 +419,7 @@ export const H={
   guard:(e,s)=>{const g=(e.who||[])[0];if(g&&g!==e.t)s.guard[e.t]=g},
   kill:(e,s)=>{
     let t=e.t;if(!(t in s.roles)||s.deadSet.has(t))return;
+    if(e.by==='lobo'&&s.bitten.has(t))return;
     if(R[s.roles[t]]?.immuneTo?.includes(e.by)){s.immune.push(t);return}
     if(s.shield.has(t)){s.saved.add(t);return}
     const g=s.guard[t];
@@ -395,17 +429,27 @@ export const H={
     if((r?.lives||1)>1){const h=(s.hits[t]||0)+1;s.hits[t]=h;if(h<r.lives){s.resisted.push(t);return}}
     s.deadSet.add(t);s.dead.push({id:t,by:e.by});
   },
+  bite:(e,s)=>{
+    const t=e.t;if(!(t in s.roles)||s.deadSet.has(t))return;
+    if(s.shield.has(t)){s.saved.add(t);return}
+    const g=s.guard[t];
+    if(g&&(g in s.roles)&&!s.deadSet.has(g)){s.saved.add(t);s.guarded.push([t,g]);return}
+    if(R[s.roles[t]]?.immuneTo?.includes('lobo')){s.immune.push(t);return}
+    s.bitten.add(t);s.converted.push(t);s.roles[t]='lobo';
+  },
   inspect:()=>{},
   block:()=>{},
   silence:(e,s)=>{if(e.t in s.roles)s.silenced.add(e.t)},
-  charm:(e,s)=>{(Array.isArray(e.t)?e.t:[e.t]).forEach(id=>{if(id in s.roles)s.charmed.add(id)})}
+  charm:(e,s)=>{(Array.isArray(e.t)?e.t:[e.t]).forEach(id=>{if(id in s.roles)s.charmed.add(id)})},
+  douse:(e,s)=>{if(e.t in s.roles)s.doused.add(e.t)},
+  ignite:(e,s)=>{s.ignited=true;(Array.isArray(e.t)?e.t:[e.t]).forEach(id=>H.kill({type:'kill',t:id,by:e.by,who:e.who},s))}
 };
 /* q: cola de la noche.  roles: {id: rol} de los vivos.  hits: ataques recibidos en noches anteriores (para lives).
-   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos, silenciados, encantados y el nuevo mapa de golpes. */
+   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos, silenciados, encantados, rociados y el nuevo mapa de golpes. */
 export function resolveNight(q,roles,hits={}){
-  const s={roles:{...roles},shield:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[],silenced:new Set(),charmed:new Set()};
+  const s={roles:{...roles},shield:new Set(),bitten:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[],silenced:new Set(),charmed:new Set(),doused:new Set(),ignited:false};
   [...q].sort((a,b)=>(a.prio||0)-(b.prio||0)).forEach(e=>{if(H[e.type])H[e.type](e,s)});
-  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,silenced:[...s.silenced].filter(id=>!s.deadSet.has(id)),charmed:[...s.charmed].filter(id=>!s.deadSet.has(id)),hits:s.hits};
+  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,silenced:[...s.silenced].filter(id=>!s.deadSet.has(id)),charmed:[...s.charmed].filter(id=>!s.deadSet.has(id)),doused:[...s.doused].filter(id=>!s.deadSet.has(id)),ignited:s.ignited,hits:s.hits};
 }
 
 /* ---------- Muertes ---------- */
@@ -417,10 +461,11 @@ export function deathAction(p,cause){
   return d.action;
 }
 /* Al morir deadId, ¿qué les pasa a sus vinculados? Devuelve [{id, type, action}] con action 'die' o {convert}. */
-export function partnerEffects(ps,deadId){
+export function partnerEffects(ps,deadId,cause){
   const out=[];
   ps.filter(p=>p.alive&&p.id!==deadId&&p.links).forEach(p=>Object.entries(p.links).forEach(([type,o])=>{
-    if(o===deadId&&LINKS[type]?.onPartnerDeath)out.push({id:p.id,type,action:LINKS[type].onPartnerDeath});
+    const act=LINKS[type]?.onPartnerDeath;
+    if(o===deadId&&act&&!(act.except&&cause&&act.except.includes(cause)))out.push({id:p.id,type,action:act});
   }));
   return out;
 }
@@ -451,7 +496,7 @@ export async function deathChain(ps,list,io={}){
     if(!p||!p.alive)continue;
     p.alive=false;if(e.cause==='lynch')p.lynched=true;out.dead.push(p.id);
     if(io.die)await io.die(p,e);
-    for(const fx of partnerEffects(pl,p.id)){
+    for(const fx of partnerEffects(pl,p.id,e.cause)){
       if(fx.action==='die')q.push({id:fx.id,cause:'link',link:fx.type});
       else if(fx.action&&fx.action.convert){
         const r=fx.action.convert;by(fx.id).role=r;out.converted.push({id:fx.id,role:r,type:fx.type});

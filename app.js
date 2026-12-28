@@ -97,6 +97,9 @@ function listen(){
     if(APP.VOTE&&APP.VOTE.status==='voting'&&APP.VOTE.at!==lastVibVote){lastVibVote=APP.VOTE.at;buzz([80])}
     draw();ping();
     const VOTE=APP.VOTE,k=VOTE?VOTE.status+VOTE.target+(VOTE.at||''):'';
+    if(APP.isHost&&VOTE&&APP.S?.phase==='day'&&APP.CFGR.maxVotes&&APP.dayVotes>=APP.CFGR.maxVotes){
+      APP.VOTE=APP.VRAW=null;put('vote',null);put('ballots',null);return;
+    }
     if(APP.isHost&&k!==APP.lv){
       APP.lv=k;
       if(VOTE&&VOTE.status==='second'){
@@ -259,7 +262,7 @@ function draw(){
 
 /* ---------- Lógica del juego (solo corre en la mesa) ---------- */
 async function syncSecrets(){
-  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},CH=arr(APP.MEM.charmed),chSet=new Set(CH),u={};
+  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},CH=arr(APP.MEM.charmed),chSet=new Set(CH),DS=arr(APP.MEM.doused),u={};
   all.forEach(x=>{
     const b=`rooms/${APP.code}/secret/${x.id}/`,isP=!!R[x.role]?.pack,kin=kinOf(all,x);
     u[b+'pack']=isP||null;
@@ -273,6 +276,7 @@ async function syncSecrets(){
     u[b+'last']=LA[x.id]||LA[x.role]||null;
     u[b+'charmed']=chSet.has(x.id)||null;
     u[b+'charmedList']=x.role==='flautista'&&CH.length?CH:null;
+    u[b+'dousedList']=x.role==='piromano'&&DS.length?DS:null;
   });
   await update(ref(db),u);
 }
@@ -281,9 +285,17 @@ async function startGame(){
   keepAwake();
   const ids=Object.keys(APP.PL),deck=buildDeck(ids.length,CFG.wolves,spList());
   const u={[`rooms/${APP.code}/mem`]:{g:Date.now()},[`rooms/${APP.code}/chron`]:null,
-    [`rooms/${APP.code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,stime:CFG.stime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
-  APP.pre=null;APP.LOG=[];APP.PUB=[];APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.dropReq=null;
-  ids.forEach((id,i)=>{u[`rooms/${APP.code}/secret/${id}`]={role:deck[i]}});
+    [`rooms/${APP.code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,safeFirst:!!CFG.safeFirst,maxVotes:CFG.maxVotes||0,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,stime:CFG.stime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
+  APP.pre=null;APP.LOG=[];APP.PUB=[];APP.paused=false;APP.dayRem=null;APP.dayVotes=0;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.dropReq=null;
+  ids.forEach((id,i)=>{
+    const sec={role:deck[i]};
+    if(deck[i]==='verdugo'){
+      const vPool=ids.filter((o,j)=>j!==i&&R[deck[j]]?.team==='aldea');
+      const pool=vPool.length?vPool:ids.filter((o,j)=>j!==i);
+      if(pool.length)sec.links={target:pick(pool)};
+    }
+    u[`rooms/${APP.code}/secret/${id}`]=sec;
+  });
   await update(ref(db),u);
   await syncSecrets();
   APP.LOGH=mk('h',{p:'deal'});
@@ -391,7 +403,13 @@ async function hunt(p){
 }
 
 async function setRole(id,role,note){
-  await put(`secret/${id}/role`,role);await syncSecrets();
+  await put(`secret/${id}/role`,role);
+  if(role==='verdugo'&&!(APP.SEC[id]?.links?.target)){
+    const vPool=alive().filter(x=>x.id!==id&&R[x.role]?.team==='aldea');
+    const pool=vPool.length?vPool:alive().filter(x=>x.id!==id);
+    if(pool.length)await put(`secret/${id}/links/target`,pick(pool).id);
+  }
+  await syncSecrets();
   await put(`secret/${id}/note`,[note,R[role]?.pack?mk('mates',{t:packNames(id)}):null].filter(Boolean));
 }
 
@@ -399,7 +417,7 @@ async function runStep(N,k,q,frenzy=false){
   const r=R[k].night,key=N+k,grp=!!r.group,used=APP.MEM.used||{},dbl=!!(frenzy&&k==='lobo');
   const effCfg=role=>{const c=stepCfg(role,k);return c&&dbl?{...c,pick:2}:c};
   const live=alive().filter(p=>{const c=effCfg(p.role);return c&&!(c.once&&used[p.role]===true)&&!exhausted(c,used[p.role])});
-  if(r.effect==='witch'){
+  if(r.effect==='witch'||r.effect==='bite'){
     const vic=q.filter(e=>e.type==='kill'&&R[e.by]?.pack).map(e=>e.t)[0]||null;
     for(const w of live)await put(`secret/${w.id}/victim`,vic);
   }
@@ -456,6 +474,14 @@ async function runStep(N,k,q,frenzy=false){
         if(t==='heal'){
           if(vic&&!sp.heal){loc.heal=true;log(mk('wheal',{t:nmA(vic)}));q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
         }else if(!sp.kill){loc.kill=true;log(mk('wkill',{t:nmA(t)}));q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
+      }else if(eff==='bite'){
+        const vic=(APP.SEC[ids[0]]||{}).victim;
+        if(t==='bite'&&vic){log(mk('abite',{t:nmA(vic)}));q.push({type:'bite',t:vic,prio:r.prio||29,by:k,who:ids})}
+      }else if(eff==='pyro'){
+        if(t==='ignite'){
+          const dl=arr(APP.MEM.doused).filter(id=>APP.PL[id]?.alive);
+          if(dl.length){log(mk('pignite',{t:dl.map(id=>APP.PL[id].name)}));q.push({type:'ignite',t:dl,prio:r.prio||33,by:k,who:ids})}
+        }else{log(mk('pdouse',{t:nmA(t)}));q.push({type:'douse',t,prio:22,by:k,who:ids})}
       }else if(eff==='kill'&&Array.isArray(t)){
         log(mk('chron',{r:k,t:nmA(t)}));
         t.forEach(id=>q.push({type:'kill',t:id,prio:r.prio||0,by:k,who:ids}));
@@ -467,7 +493,7 @@ async function runStep(N,k,q,frenzy=false){
       for(const [id] of infos)await put(`secret/${id}/info`,null);
     }
   }else await nap(3000+Math.random()*2500);
-  if(r.effect==='witch')for(const w of live)await put(`secret/${w.id}/victim`,null);
+  if(r.effect==='witch'||r.effect==='bite')for(const w of live)await put(`secret/${w.id}/victim`,null);
   await put('s',{phase:'night',n:N,msg:close});await say(close);
   if(notice){await put('s',{phase:'night',n:N,msg:notice});await say(notice)}
   await nap(900);
@@ -496,7 +522,7 @@ async function night(N){
     const m=mk('resume');
     await put('s',{phase:'night',n:N,msg:m});await say(m);await nap(800);
   }
-  for(const k of nightSteps(new Set(ls().map(p=>p.role)),N)){
+  for(const k of nightSteps(new Set(ls().map(p=>p.role)),N,{safeFirst:!!APP.CFGR.safeFirst})){
     if(done.has(k))continue;
     await runStep(N,k,q,frenzy);
     done.add(k);await ck();
@@ -509,7 +535,9 @@ async function night(N){
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,APP.MEM.hits||{});
   const lastMap={};q.filter(e=>e.by&&typeof e.t==='string').forEach(e=>(e.who||[]).forEach(id=>{lastMap[id]=e.t}));
   const allCharmed=[...new Set([...arr(APP.MEM.charmed),...s.charmed])];
-  const u={[`rooms/${APP.code}/mem/last`]:lastMap,[`rooms/${APP.code}/mem/hits`]:s.hits,[`rooms/${APP.code}/mem/silenced`]:s.silenced.length?s.silenced:null,[`rooms/${APP.code}/mem/charmed`]:allCharmed.length?allCharmed:null};
+  const deadIds=new Set(s.dead.map(d=>d.id));
+  const allDoused=(s.ignited?s.doused:[...new Set([...arr(APP.MEM.doused),...s.doused])]).filter(id=>APP.PL[id]?.alive&&!deadIds.has(id));
+  const u={[`rooms/${APP.code}/mem/last`]:lastMap,[`rooms/${APP.code}/mem/hits`]:s.hits,[`rooms/${APP.code}/mem/silenced`]:s.silenced.length?s.silenced:null,[`rooms/${APP.code}/mem/charmed`]:allCharmed.length?allCharmed:null,[`rooms/${APP.code}/mem/doused`]:allDoused.length?allDoused:null};
   s.silenced.forEach(id=>{if(APP.PL[id])u[`rooms/${APP.code}/players/${id}/novote`]=true});
   q.filter(e=>R[e.by]?.night?.once&&!e.charge).forEach(e=>u[`rooms/${APP.code}/mem/used/${e.by}`]=true);
   q.filter(e=>e.type==='used'&&e.charge).forEach(e=>u[`rooms/${APP.code}/mem/used/${e.by}/${e.charge}`]=true);
@@ -551,9 +579,11 @@ const voteDone=()=>{const v=alive().filter(p=>p.online!==false&&!p.novote);retur
 async function day(msg,N){
   APP.LOGH=mk('h',{p:'day',n:N});
   await put('mem/night',null);
+  APP.dayVotes=APP.MEM.dayVotes&&APP.MEM.dayVotes.n===N?APP.MEM.dayVotes.c:0;
+  if(!APP.dayVotes&&APP.MEM.dayVotes)await put('mem/dayVotes',null);
   APP.dayEnd=APP.S&&APP.S.phase==='day'&&APP.S.n===N&&APP.S.until?APP.S.until:APP.CFGR.timer?Date.now()+APP.CFGR.timer*60000:null;
   APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.paused=false;
-  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:APP.susTxt||null,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,suntil:APP.paused?null:(APP.secEnd||null),srem:APP.paused?APP.secRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
+  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:APP.susTxt||null,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,suntil:APP.paused?null:(APP.secEnd||null),srem:APP.paused?APP.secRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,vleft:APP.CFGR.maxVotes?Math.max(0,APP.CFGR.maxVotes-APP.dayVotes):null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
   await put('s',dayS(msg,null));
   const sp=APP.pre===null?msg:APP.pre;APP.pre=null;
   if(winner()){APP.pre=sp;return msg}
@@ -586,6 +616,7 @@ async function day(msg,N){
         pubLog(m);
       }else{
         APP.closeV=false;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;
+        APP.dayVotes++;if(APP.CFGR.maxVotes)await put('mem/dayVotes',{n:N,c:APP.dayVotes});
         const v=APP.VOTE,A=alive(),vr=voteResult(v.votes,A),tn=APP.PL[v.target]?.name||'?',tg=APP.PL[v.target]?.g;
         APP.VOTE=APP.VRAW=null;await put('vote',null);await put('ballots',null);
         AMB.fx(vr.out?'eliminado':'salvado');
@@ -626,7 +657,7 @@ async function rematch(){
   Object.keys(APP.PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
   APP.skip=false;APP.goSleep=false;APP.closeV=false;APP.dropReq=null;APP.paused=false;APP.pauseHook=null;
-  APP.lv='';APP.susTxt='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
+  APP.lv='';APP.susTxt='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.dayVotes=0;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
   APP.timerSaid=0;APP.tickSaid=0;APP.timerDrawn=null;APP.stepSeen={};APP.LOG=[];APP.PUB=[];clearBots();
   await update(ref(db),u);
 }

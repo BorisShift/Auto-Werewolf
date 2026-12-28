@@ -31,6 +31,12 @@ function botChoice(b){
     if(!sp.kill&&x>.8){const o=nc.targets(b.id,A,ctxOf(b));if(o.length)return pick(o).id}
     return 'none';
   }
+  if(nc.effect==='bite')return b.victim&&Math.random()<.35?'bite':'none';
+  if(nc.effect==='pyro'){
+    const dl=(b.dousedList||[]).filter(id=>A.some(x=>x.id===id)),opts=nc.targets(b.id,A,ctxOf(b));
+    if(dl.length&&(!opts.length||dl.length>=2&&Math.random()<.65))return 'ignite';
+    return opts.length?pick(opts).id:'none';
+  }
   if(nc.group){const m=ls().find(x=>x.id!==b.id&&actsIn(x.role,S.step)&&APP.ACT[x.id]?.key===S.key);if(m)return APP.ACT[m.id].t}
   const opts=nc.targets(b.id,A,ctxOf(b));if(!opts.length)return 'none';
   if(nc.optional&&Math.random()<.4)return 'none';
@@ -69,7 +75,7 @@ export function botTick(){
     if(VOTE&&VOTE.status==='voting')bots.filter(b=>b.alive&&!b.novote&&(VOTE.votes||{})[b.id]===undefined).forEach(b=>later('v'+vk+b.id,()=>bput(`ballots/${b.id}`,{at:VOTE.at,v:Math.random()<.55?1:0})));
     if(APP.AUTO&&!VOTE){
       const k='auto'+S.n+'|'+(S.res?S.res.at:'0')+(MEM.g||'');
-      if(S.res)later(k,()=>{if(!APP.VOTE&&APP.S?.phase==='day'){APP.goSleep=true;ping()}});
+      if(S.res||S.vleft===0)later(k,()=>{if(!APP.VOTE&&APP.S?.phase==='day'){APP.goSleep=true;ping()}});
       else{const bs=bots.filter(b=>b.alive);if(bs.length)later(k,()=>{const o=pick(bs),ts=alive().filter(x=>x.id!==o.id);if(ts.length&&!APP.VOTE)voteTx(c=>c?undefined:{opener:o.id,target:pick(ts).id,status:'second',at:Date.now()})})}
     }
   }

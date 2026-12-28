@@ -34,13 +34,14 @@ export const okInt=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
 export const cleanRoles=o=>{const r={};specials().forEach(k=>{const n=Math.min(maxCopies(k),Math.max(0,Math.floor(+(o||{})[k]||0)));if(n)r[k]=n});return r};
 
 /* Configuración de la mesa (se recuerda en este dispositivo). */
-export const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,vtime:0,stime:45,reveal:false,openVote:false};
+export const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,safeFirst:false,maxVotes:0,timer:false,tmin:3,turn:45,vtime:0,stime:45,reveal:false,openVote:false};
 try{
   const o=JSON.parse(localStorage.getItem('aw-cfg')||'null');
   if(o&&typeof o==='object'){
     if(okInt(o.wolves,1,20))CFG.wolves=o.wolves;
     if(o.roles&&typeof o.roles==='object')CFG.roles=cleanRoles(o.roles);
-    ['docNoRepeat','timer','reveal','openVote'].forEach(k=>{if(typeof o[k]==='boolean')CFG[k]=o[k]});
+    ['docNoRepeat','safeFirst','timer','reveal','openVote'].forEach(k=>{if(typeof o[k]==='boolean')CFG[k]=o[k]});
+    if(okInt(o.maxVotes,0,10))CFG.maxVotes=o.maxVotes;
     if(okInt(o.tmin,1,15))CFG.tmin=o.tmin;
     if(okInt(o.turn,0,180))CFG.turn=o.turn;
     if(okInt(o.vtime,0,180))CFG.vtime=o.vtime;
@@ -67,7 +68,7 @@ export const APP={
   sel:[],dayPick:false,lv:'',lastK:'',
   plLoaded:false,secLoaded:false,cfgLoaded:false,memLoaded:false,packSub:false,balSub:false,
   susTxt:'',showDeck:false,
-  pre:null,dayEnd:null,dayRem:null,voteEnd:null,voteRem:null,voteAt:0,secEnd:null,secRem:null,secAt:0,
+  pre:null,dayEnd:null,dayRem:null,dayVotes:0,voteEnd:null,voteRem:null,voteAt:0,secEnd:null,secRem:null,secAt:0,
   timerSaid:0,tickSaid:0,timerDrawn:null,resAnim:0,resSeen:0,
   LOG:[],PUB:[],LOGH:'',stepSeen:{},
   card:false,cardT:0,cardAt:0,
@@ -110,7 +111,7 @@ export const ls=()=>Object.keys(APP.PL).map(P);
 export const alive=()=>ls().filter(p=>p.alive);
 export const nm=id=>esc(APP.PL[id]?.name);
 export const winner=()=>winOf(ls());
-export const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,charmed:p.charmedList||[],noRepeat:!!APP.CFGR.docNoRepeat,dead:ls().filter(x=>!x.alive)});
+export const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,charmed:p.charmedList||[],doused:p.dousedList||[],noRepeat:!!APP.CFGR.docNoRepeat,dead:ls().filter(x=>!x.alive)});
 export const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c]));
 export const spOf=r=>specials().flatMap(k=>Array((r||{})[k]||0).fill(k));
 export const spList=()=>spOf(CFG.roles);

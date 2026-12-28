@@ -60,6 +60,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const FEM_ES={
   tonto:[['quedás revelado','quedás revelada'],['Quedás revelado','Quedás revelada']],
   asesino:[['Jugás solo','Jugás sola'],['quedás último','quedás última'],['(o solo)','(o sola)']],
+  piromano:[['Jugás solo','Jugás sola'],['quedás último','quedás última']],
   flautista:[['Jugás solo','Jugás sola']],
   curtidor:[['Estás harto','Estás harta']],
   mason:[['jugás solo','jugás sola']]
@@ -78,7 +79,7 @@ export function RT(k){
    Los llamados del narrador y la lista de roles usan el nombre de siempre. */
 const FEM_N={nino:'Niña traviesa',lobo:'Loba',doctor:'Doctora',cazador:'Cazadora',humano:'Humana maldita',alcalde:'Alcaldesa',
   tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana',
-  mason:'Masona',tabernero:'Tabernera',silenciador:'Silenciadora',nino_salvaje:'Niña salvaje',lobo_cachorro:'Loba cachorra'};
+  mason:'Masona',tabernero:'Tabernera',silenciador:'Silenciadora',nino_salvaje:'Niña salvaje',lobo_cachorro:'Loba cachorra',lobo_alfa:'Loba alfa',piromano:'Pirómana'};
 /* Y al revés: un rol que solo tiene nombre femenino, con g='m', va en masculino ("Beto era Brujo"). */
 const MASC_N={bruja:'Brujo'};
 export const rn=(k,g)=>(LANG==='es'&&(g==='f'&&FEM_N[k]||g==='m'&&MASC_N[k]))||RT(k)?.n||k;
@@ -192,6 +193,9 @@ const MSG={
     idle:p=>`${rn(p.r)}: no hizo nada esta noche.`,
     wheal:p=>`La Bruja usó la poción de vida en ${andJoin(p.t)}.`,
     wkill:p=>`La Bruja usó la poción de muerte en ${andJoin(p.t)}.`,
+    abite:p=>`El Lobo alfa infectó a ${andJoin(p.t)}.`,
+    pdouse:p=>`El Pirómano roció con gasolina a ${andJoin(p.t)}.`,
+    pignite:p=>`El Pirómano prendió fuego a ${andJoin(p.t)}.`,
     swapped:p=>`${p.a} y ${p.b} intercambiaron roles.`,
     converted:p=>`${p.n} fue atacad${oa(p.g)} y se convirtió en ${rn(p.r,p.g)}.`,
     guarded:p=>`${p.g} recibió el ataque dirigido a ${p.n}.`,
@@ -258,6 +262,9 @@ const MSG={
     idle:p=>`${rn(p.r)}: did nothing tonight.`,
     wheal:p=>`The Witch used the healing potion on ${andJoin(p.t)}.`,
     wkill:p=>`The Witch used the poison potion on ${andJoin(p.t)}.`,
+    abite:p=>`The Alpha Wolf infected ${andJoin(p.t)}.`,
+    pdouse:p=>`The Arsonist doused ${andJoin(p.t)} in gasoline.`,
+    pignite:p=>`The Arsonist ignited ${andJoin(p.t)}.`,
     swapped:p=>`${p.a} and ${p.b} swapped roles.`,
     converted:p=>`${p.n} was attacked and became ${ra(p.r)}.`,
     guarded:p=>`${p.g} took the attack meant for ${p.n}.`,
@@ -317,7 +324,9 @@ const LINKS_EN={
   love:{n:'lover',
     notice:"Cupid's arrows have found their targets. During the day, check your card: if you were chosen, it will show who you are in love with and what role they have.",
     deathText:n=>`${n} died of a broken heart.`},
-  mentor:{n:'role model'}
+  mentor:{n:'role model'},
+  target:{n:'target',
+    convertText:'Your target died before being voted out. You are now a Tanner: you win if the village votes you out.'}
 };
 
 /* ---------- Inglés: fichas de rol ----------
@@ -428,6 +437,11 @@ const ROLES_EN={
     desc:'You attack with the pack. If you die, the next night the werewolves devour two victims.',
     how:'You are one more werewolf: you attack with the pack every night. If you die, the next night the werewolves attack two victims.',
     cases:['Your death enrages the pack no matter how you die (vote, holy water, shot, love or night attack).','The night after your death, the werewolves choose two different players (if only one valid target remains, they choose one).','Holy water kills you and the Seer sees you as the Wolf Cub.']},
+  lobo_alfa:{n:'Alpha Wolf',abbr:'AW',
+    desc:'You attack with the pack and, once per game, you can convert the pack’s victim into a werewolf.',
+    how:'You are one more werewolf: you attack with the pack every night. Also, once per game you can infect the pack’s victim: instead of dying, they secretly become a Werewolf.',
+    cases:['You wake up right after the pack and decide whether to infect their victim tonight or save your power.','If the Doctor protects the victim or the Bodyguard guards them, the infection fails. It also does not affect the Serial Killer.','The converted player gets a private message at dawn and hunts with the pack from the next night.','Holy water kills you and the Seer sees you as the Alpha Wolf.'],
+    night:{call:'Alpha Wolf',ask:'You can infect the pack’s victim tonight.',lines:['A deep growl echoes among the trees.','The pack leader stalks in silence.'],chron:t=>`The Alpha Wolf infected ${t}.`}},
   asesino:{n:'Serial Killer',abbr:'SK',
     desc:'You play alone. Every night you kill someone, and you win if you are the last one standing (or with only one rival). Werewolves cannot kill you.',
     how:'You play alone. Every night you choose a victim.',
@@ -435,6 +449,13 @@ const ROLES_EN={
     win:{text:'The serial killer wins.'},
     night:{call:'Serial Killer',ask:'Choose your victim.',lines:['A knife shines under the moon.','Someone walks alone through the village, and not for a stroll.'],
       killText:n=>`${n} was murdered.`,chron:t=>`The Serial Killer chose ${t}.`}},
+  piromano:{n:'Arsonist',abbr:'Ar',
+    desc:'You play alone. Every night you douse someone in gasoline or ignite all doused players at once.',
+    how:'You play alone. Every night you can douse a player in gasoline or ignite to eliminate all doused players at once.',
+    cases:['Doused players receive no warning.','You can ignite on any night when at least one living player is doused.','The Doctor, the Bodyguard and the Elder can stop the fire like any night attack.','While you are alive, neither the village nor the werewolves can win. You win if you are the last one standing (or with only one rival).'],
+    win:{text:'The arsonist wins.'},
+    night:{call:'Arsonist',ask:'Choose who to douse in gasoline, or ignite all doused players.',lines:['The smell of gasoline lingers in the dark.','A spark flickers between the houses.'],
+      killText:n=>`${n} died in the Arsonist’s fire.`,chron:t=>`The Arsonist acted on ${t}.`}},
   flautista:{n:'Pied Piper',abbr:'PP',
     desc:'You play alone. Every night you charm two players, and you win when every other living player is charmed.',
     how:'You play alone. Every night you charm up to two living players with your music. You win when all other living players are charmed.',
@@ -447,6 +468,11 @@ const ROLES_EN={
     how:'You play your own game: you win only if the village votes you out.',
     cases:['If that happens, the game ends at that moment and everyone else loses.',"If you die another way (at night, by the Hunter's shot, of a broken heart), you do not win.",'While you are alive, you do not stop the village or the werewolves from winning.','Investigations show you as “plays on their own”.'],
     win:{text:'The tanner wins: getting voted out was the plan all along.'}},
+  verdugo:{n:'Executioner',abbr:'Ex',
+    desc:'You receive a secret target at the start: you win immediately if the village votes them out.',
+    how:'At the start of the game you receive a secret target on your card. You win immediately if you get the village to vote your target out.',
+    cases:['Your target does not know you are after them.','If your target dies any other way (at night, by shot, holy water or love), you become a Tanner: you will win only if the village votes you out.','While you are alive, you do not stop the village or the werewolves from winning.','Investigations show you as “plays on their own”.'],
+    win:{text:'The executioner wins: they got the village to vote out their target.'}},
   perro:{n:'Wolf Dog',abbr:'WD',
     desc:'On the first night you choose your side: you stay a villager or you join the werewolves as one more Werewolf.',
     how:'On the first night, before anyone else, you choose which side to play on.',
@@ -652,7 +678,14 @@ const EN={
   '¿Eliminar el mazo «{n}»? No se puede deshacer.':'Delete the deck “{n}”? This cannot be undone.',
   'Pantalla siempre encendida':'Keep screen awake','Pantalla encendida (desactivada)':'Keep screen awake (off)',
   'Cae la noche':'Night falls','Amanece':'Dawn breaks',
-  'Copiar enlace de invitación':'Copy invite link','Copiá este enlace para invitar a la sala:':'Copy this link to invite players:'
+  'Copiar enlace de invitación':'Copy invite link','Copiá este enlace para invitar a la sala:':'Copy this link to invite players:',
+  'Primera noche sin ataques':'No attacks on Night 1','En la noche 1 nadie muere: lobos y asesinos recién atacan desde la noche 2.':'Nobody dies on Night 1: werewolves and killers only attack from Night 2.',
+  'Votaciones máximas por día':'Max votes per day','Al alcanzar el límite, hay que pasar a la noche.':'Once reached, the village must go to sleep.',
+  'Se alcanzó el límite de votaciones por hoy.':'Today’s vote limit has been reached.',
+  'Rociados con gasolina: <b>{n}</b>':'Doused in gasoline: <b>{n}</b>',
+  'Esta noche la manada eligió a <b>{n}</b>. Podés infectarlo para convertirlo en lobo.':'Tonight the pack chose <b>{n}</b>. You can infect them to turn them into a werewolf.',
+  'Infectar a {n} (se convierte en lobo)':'Infect {n} (turns into a werewolf)',
+  'Prender fuego (1 rociado)':'Ignite (1 doused)','Prender fuego ({n} rociados)':'Ignite ({n} doused)'
 };
 
 /* Para las pruebas (tests/i18n.test.mjs). */

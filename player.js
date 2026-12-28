@@ -22,11 +22,12 @@ export function drawPlayer(){
   const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
   const charmedNames=p.role==='flautista'?(p.charmedList||[]).filter(id=>PL[id]?.alive).map(id=>PL[id].name):[];
+  const dousedNames=p.role==='piromano'?(p.dousedList||[]).filter(id=>PL[id]?.alive).map(id=>PL[id].name):[];
   /* Aviso visual en el dorso de la carta cuando hay una novedad sin leer durante el día. */
   const hasNotice=ph==='day'&&!!p.note;
   const backIn=`<b class="mk">AW</b><span>${T('Mi carta')}</span>${hasNotice?`<span class="cbadge">${T('Novedad en tu carta')}</span>`:''}<small>${T('Tocala para verla. Se oculta sola.')}</small>`;
   const backFace=b=>b?`<button class="cardbtn${hasNotice?' alert':''}" id="oc">${backIn}</button>`:`<div class="cardbtn face fr${hasNotice?' alert':''}">${backIn}</div>`;
-  const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',charmedNames.length?`<p>${T('Encantados: <b>{n}</b>',{n:esc(charmedNames.join(', '))})}</p>`:'',p.charmed?`<p>${T(G('Estás encantado por el Flautista.','Estás encantada por el Flautista.'))}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
+  const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',charmedNames.length?`<p>${T('Encantados: <b>{n}</b>',{n:esc(charmedNames.join(', '))})}</p>`:'',dousedNames.length?`<p>${T('Rociados con gasolina: <b>{n}</b>',{n:esc(dousedNames.join(', '))})}</p>`:'',p.charmed?`<p>${T(G('Estás encantado por el Flautista.','Estás encantada por el Flautista.'))}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
   const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">${T('Tu rol')}</p><h2>${esc(rn(p.role,myG()))}</h2><p>${esc(rl.desc)}</p><button class="more" data-info="${p.role}">${T('Ver reglas completas')}</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(M(p.note))}${trS(p.note)}</div><button class="btn alt" id="nt">${T('Entendido')}</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">${T('Ocultar carta')}</button></div>`;
   const cardView=x=>{
     const anim=Date.now()-APP.cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
@@ -67,6 +68,15 @@ export function drawPlayer(){
         if(v&&PL[v]&&!spent.heal)extra+=`<button class="btn" id="hl">${T('Usar la poción de vida en {n}',{n:nm(v)})}</button>`;
         extra+=`<button class="btn alt" id="no">${T('No usar pociones')}</button>`;
       }
+      if(nc.effect==='bite'){
+        const v=p.victim;opts=[];
+        sub=v&&PL[v]?T('Esta noche la manada eligió a <b>{n}</b>. Podés infectarlo para convertirlo en lobo.',{n:nm(v)}):T('Esta noche los lobos no atacaron a nadie.');
+        if(v&&PL[v])extra+=`<button class="btn" id="bt">${T('Infectar a {n} (se convierte en lobo)',{n:nm(v)})}</button>`;
+      }
+      if(nc.effect==='pyro'){
+        const dl=(p.dousedList||[]).filter(id=>PL[id]?.alive);
+        if(dl.length)extra+=`<button class="btn" id="ig">${T(dl.length===1?'Prender fuego (1 rociado)':'Prender fuego ({n} rociados)',{n:dl.length})}</button>`;
+      }
       if(p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=T(' Esta noche no podés repetir a {n}.',{n:nm(p.last)});
       const need2=nc.pick===2&&opts.length>=2;
       if(need2){opts=opts.filter(x=>x.id!==APP.sel[0]);if(APP.sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(APP.sel[0])})}
@@ -75,8 +85,8 @@ export function drawPlayer(){
         const fmtT=v=>Array.isArray(v)?v.map(nm).join(' · '):nm(v);
         extra+=`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Votos de la manada')}</h2></span></div>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span class="rl-p">${av(PL[id].name)}<span>${id===me?T('Vos'):nm(id)}</span></span><b>${fmtT(v.t)}</b></div>`).join(''):`<p class="sub">${T('Todavía nadie eligió.')}</p>`}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
       }
-      if(nc.optional)extra+=`<button class="btn" id="no">${T('No hacer nada')}</button>`;
-      else if(!opts.length&&nc.effect!=='witch'){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
+      if(nc.optional)extra+=`<button class="btn alt" id="no">${T('No hacer nada')}</button>`;
+      else if(!opts.length&&nc.effect!=='witch'&&!(nc.effect==='pyro'&&(p.dousedList||[]).some(id=>PL[id]?.alive))){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
       grid(sub,opts,extra,grp&&done?APP.ACT[me].t:null);
       const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(grp&&rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
@@ -86,6 +96,8 @@ export function drawPlayer(){
       });
       on('no',()=>{APP.sel=[];act('none')});
       on('hl',()=>act('heal'));
+      on('bt',()=>act('bite'));
+      on('ig',()=>act('ignite'));
       return;
     }
     if(fake){
@@ -100,7 +112,7 @@ export function drawPlayer(){
   if(ph==='day'){
     const hasStmr=VOTE&&VOTE.status==='second'&&(S.suntil||S.srem!=null),hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
     let h=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}${S.paused?pauseBanner():''}`;
-    if(!VOTE&&!APP.picking&&!S.hunt&&!S.paused)h+=`<div class="card dayctrl"><button class="btn" id="ov" style="margin-top:0">${ic('vote')}${T('Abrir votación')}</button><button class="btn alt slpbtn${p.ready?' on':''}" id="slp" aria-pressed="${p.ready?'true':'false'}">${ic(p.ready?'check':'moon')}${T(p.ready?G('Listo para dormir','Lista para dormir'):'Quiero pasar a la noche')}</button></div>`;
+    if(!VOTE&&!APP.picking&&!S.hunt&&!S.paused)h+=`<div class="card dayctrl">${S.vleft===0?`<div class="slpbar" style="margin-top:0">${ic('vote')}<span>${T('Se alcanzó el límite de votaciones por hoy.')}</span></div>`:`<button class="btn" id="ov" style="margin-top:0">${ic('vote')}${T('Abrir votación')}</button>`}<button class="btn alt slpbtn${p.ready?' on':''}" id="slp" aria-pressed="${p.ready?'true':'false'}">${ic(p.ready?'check':'moon')}${T(p.ready?G('Listo para dormir','Lista para dormir'):'Quiero pasar a la noche')}</button></div>`;
     if(!VOTE&&APP.picking)h+=`<div class="card votecard"><div class="ch"><span class="ch-l"><span class="ai">${ic('vote')}</span><h2>${T('¿Contra quién abrís la votación?')}</h2></span></div><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">${T('Cancelar')}</button></div>`;
     if(VOTE){
       h+=`<div class="card votecard"><div class="ch"><span class="ch-l"><span class="ai">${ic('vote')}</span><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p></span>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;

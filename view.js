@@ -28,6 +28,7 @@ export function drawView(){
     ${VOTE?`<div class="card votecard"><div class="ch"><span class="ch-l"><span class="ai">${ic('vote')}</span><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p></span>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='voting'&&APP.CFGR.openVote?`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}</p><div class="bar lg"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}`:''}</div>`:''}
     ${voteBars()}
     ${S.hunt?`<div class="card huntcard"><div class="ch"><span class="ch-l"><span class="ai warn">${ic('target')}</span><h2>${T('Último disparo')}</h2></span></div>${turnBar()}</div>`:''}
+    ${S.vleft===0&&!VOTE&&!S.hunt?`<div class="slpbar">${ic('vote')}<span>${T('Se alcanzó el límite de votaciones por hoy.')}</span></div>`:''}
     ${slp&&!VOTE&&!S.hunt?`<div class="slpbar">${ic('moon')}<span>${T('Quieren ir a dormir: {a} de {b}',{a:slp,b:A.length})}</span></div>`:''}
     </div><div>
     <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Siguen en pie')}</h2></span><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>

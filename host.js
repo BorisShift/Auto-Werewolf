@@ -200,7 +200,7 @@ function presetSheet(id){
 const stepper=(id,label,val,hint='')=>`<div class="set"><span class="ot"><b>${label}</b>${hint?`<small>${hint}</small>`:''}</span><span class="step"><button id="${id}m" aria-label="${T('Menos')}">−</button><b id="${id}v">${val}</b><button id="${id}p" aria-label="${T('Más')}">+</button></span></div>`;
 const opt=(id,on,t,d='')=>`<label class="opt"><span class="ot"><b>${t}</b>${d?`<small>${d}</small>`:''}</span><input type="checkbox" id="${id}" ${on?'checked':''}><i class="sw" aria-hidden="true"></i></label>`;
 const rulesMeta=()=>{
-  const onCnt=[CFG.docNoRepeat,CFG.reveal,CFG.openVote,CFG.timer].filter(Boolean).length;
+  const onCnt=[CFG.docNoRepeat,CFG.safeFirst,CFG.reveal,CFG.openVote,CFG.timer,CFG.maxVotes>0].filter(Boolean).length;
   const parts=[CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')];
   if(onCnt)parts.push(T(onCnt===1?'1 activa':'{n} activas',{n:onCnt}));
   return parts.join(' · ');
@@ -233,8 +233,10 @@ export function drawHost(){
         <div class="acc-body">
           <p class="subh">${T('Opciones')}</p>
           ${opt('dr',CFG.docNoRepeat,T('El Doctor no repite objetivo'),T('No puede proteger a la misma persona dos noches seguidas.'))}
+          ${opt('sf',CFG.safeFirst,T('Primera noche sin ataques'),T('En la noche 1 nadie muere: lobos y asesinos recién atacan desde la noche 2.'))}
           ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
           ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
+          ${stepper('mv',T('Votaciones máximas por día'),CFG.maxVotes?String(CFG.maxVotes):T('Sin límite'),T('Al alcanzar el límite, hay que pasar a la noche.'))}
           <p class="subh">${T('Tiempos')}</p>
           ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
           ${stepper('st2',T('Tiempo para secundar'),CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite'),T('Si nadie secunda un pedido de votación a tiempo, se cancela solo.'))}
@@ -258,9 +260,12 @@ export function drawHost(){
       });
       const syncRulesMeta=()=>{const el=document.getElementById('rMeta');if(el)el.textContent=rulesMeta()};
       document.getElementById('dr').onchange=ev=>{CFG.docNoRepeat=ev.target.checked;saveCfg();syncRulesMeta()};
+      document.getElementById('sf').onchange=ev=>{CFG.safeFirst=ev.target.checked;saveCfg();syncRulesMeta()};
       document.getElementById('rv').onchange=ev=>{CFG.reveal=ev.target.checked;saveCfg();syncRulesMeta()};
       document.getElementById('ov2').onchange=ev=>{CFG.openVote=ev.target.checked;saveCfg();syncRulesMeta()};
       document.getElementById('tm').onchange=ev=>{CFG.timer=ev.target.checked;saveCfg();syncRulesMeta()};
+      const setMv=v=>{CFG.maxVotes=Math.min(10,Math.max(0,v));saveCfg();document.getElementById('mvv').textContent=CFG.maxVotes?String(CFG.maxVotes):T('Sin límite');syncRulesMeta()};
+      on('mvm',()=>setMv(CFG.maxVotes-1));on('mvp',()=>setMv(CFG.maxVotes+1));
       const setW=v=>{CFG.wolves=Math.min(20,Math.max(1,v));refreshRoles()};
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
       const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite');syncRulesMeta()};
@@ -330,6 +335,7 @@ export function drawHost(){
     ${voteBars()}
     ${S.hunt?`<div class="card huntcard"><div class="ch"><span class="ch-l"><span class="ai warn">${ic('target')}</span><h2>${T('Último disparo')}</h2></span></div>${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button></div>`:''}
     <div class="card dayctrl"><div class="mzact"><button class="btn" id="zz" ${VOTE||S.hunt||S.paused?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button><button class="btn alt" id="pz">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button></div>
+    ${S.vleft===0&&!VOTE&&!S.hunt?`<div class="slpbar">${ic('vote')}<span>${T('Se alcanzó el límite de votaciones por hoy.')}</span></div>`:''}
     ${slp&&!VOTE&&!S.hunt?`<div class="slpbar">${ic('moon')}<span>${T('Quieren ir a dormir: {a} de {b}',{a:slp,b:A.length})}</span></div>`:''}</div>
     </div><div>
     <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Siguen en pie')}</h2></span><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
