@@ -484,6 +484,7 @@ const EN={
   'Entendido':'Got it','Cancelar':'Cancel','Guardar':'Save','Continuar':'Continue','Listo':'Done','Nadie':'Nobody','Vos':'You',
   'Ver reglas':'See rules','Ver reglas completas':'See full rules','bot':'bot','eliminado':'eliminated',
   /* Inicio */
+  'Narrador automático de Hombres Lobo':'Automatic Werewolf narrator','Crear una mesa':'Host a game','Este dispositivo narra la partida y gestiona la sala.':'This device narrates the game and manages the room.',
   'Modo simulación':'Simulation mode','Unirme a una sala':'Join a room','Pedile el código a quien tenga la mesa.':'Ask the host for the room code.',
   'Código de sala':'Room code','4 letras':'4 letters','Tu nombre':'Your name','Cómo te van a llamar':'What should we call you?',
   'Entrar a la sala':'Join the room','o':'or','Crear sala en este dispositivo':'Create a room on this device','(mesa)':'(host)',

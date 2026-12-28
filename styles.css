@@ -99,11 +99,22 @@ body[data-ph="day"] .av{background:hsl(var(--ah,220) 54% 42%)}
 .set .ot{flex:1}
 
 /* ---------- Inicio ---------- */
-.hero{text-align:center;margin:44px 0 26px}
+.hero{text-align:center;margin:28px 0 20px}
+.hero .phi{width:58px;height:58px;margin-bottom:12px}
+.hero .phi svg.i{width:26px;height:26px}
 .hero h1{font:700 44px/1.05 var(--disp);letter-spacing:.01em;margin:0}
-.hero .sub{margin-top:10px}
-.home .card h2{margin-bottom:2px}
-.codein{text-transform:uppercase;letter-spacing:.4em;font-weight:700;font-size:20px;text-align:center}
+.hero .sub{margin-top:8px;font-size:14.5px}
+.home-lang{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:6px}
+.hch{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.hch .ai{display:inline-grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--acsoft);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 24%,transparent)}
+.hch .ai svg.i{width:18px;height:18px}
+.hch h2{margin:0;font-size:16px}.hch p{margin:2px 0 0;font-size:13px;color:var(--mut);line-height:1.4}
+.card.hcard{border-color:color-mix(in srgb,var(--ac) 20%,var(--line));background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--acsoft) 65%,transparent),transparent 65%),var(--surface)}
+.card.hostcard{background:var(--surface)}
+.home .gsw{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.sdeck{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:var(--acsoft);border:1px solid color-mix(in srgb,var(--ac) 32%,transparent)}
+.sdeck .eyebrow{margin:0 0 2px;color:var(--ac)}.sdeck p:last-child{margin:0;font-size:13px}
+.codein{text-transform:uppercase;letter-spacing:.4em;font-weight:700;font-size:22px;text-align:center;padding:13px 16px;border-color:color-mix(in srgb,var(--ac) 25%,var(--line2))}
 .codein::placeholder{letter-spacing:.06em;font-weight:500;font-size:15px;text-transform:none}
 
 /* ---------- Encabezado de fase ---------- */

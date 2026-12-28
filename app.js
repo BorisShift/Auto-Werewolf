@@ -117,15 +117,16 @@ const newCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floo
 function home(err=''){
   if(!err){try{err=sessionStorage.getItem('aw-msg')||'';sessionStorage.removeItem('aw-msg')}catch(e){}}
   document.body.dataset.ph='night';
-  $.innerHTML=`<div class="home"><div class="hero"><h1>Auto-Werewolf</h1>${SIM?`<p class="sub"><span class="tag">${T('Modo simulación')}</span></p>`:''}</div>
-  ${langSw()}<div class="center">${bilSw()}</div>
-  <div class="card"><h2>${T('Unirme a una sala')}</h2><p class="sub">${T('Pedile el código a quien tenga la mesa.')}</p>
+  $.innerHTML=`<div class="home"><div class="hero"><span class="phi br">${ic('moon')}</span><h1>Auto-Werewolf</h1><p class="sub">${T('Narrador automático de Hombres Lobo')}</p>${SIM?`<p class="sub"><span class="tag">${T('Modo simulación')}</span></p>`:''}</div>
+  <div class="home-lang">${langSw()}${bilSw()}</div>
+  <div class="card hcard"><div class="hch"><span class="ai">${ic('users')}</span><div><h2>${T('Unirme a una sala')}</h2><p>${T('Pedile el código a quien tenga la mesa.')}</p></div></div>
   <label class="fl" for="c">${T('Código de sala')}</label><input id="c" class="codein" placeholder="${T('4 letras')}" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
   <label class="fl" for="n">${T('Tu nombre')}</label><input id="n" placeholder="${T('Cómo te van a llamar')}" maxlength="16" autocomplete="nickname">
   ${genSw()}<div class="err">${esc(err)}</div><button class="btn" id="jn">${T('Entrar a la sala')}</button></div>
   <div class="sep">${T('o')}</div>
-  ${SHARED_DECK?`<div class="card" style="margin-bottom:4px"><p class="eyebrow" style="margin:0 0 4px">${SHARED_DECK.name?T('Mazo cargado desde el enlace: «{n}»',{n:esc(SHARED_DECK.name)}):T('Mazo cargado desde el enlace')}</p><p class="sub" style="margin:0">${esc(presetSummary(SHARED_DECK))}</p></div>`:''}
-  <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button>
+  <div class="card hostcard"><div class="hch"><span class="ai">${ic('mic')}</span><div><h2>${T('Crear una mesa')}</h2><p>${T('Este dispositivo narra la partida y gestiona la sala.')}</p></div></div>
+  ${SHARED_DECK?`<div class="sdeck"><p class="eyebrow">${SHARED_DECK.name?T('Mazo cargado desde el enlace: «{n}»',{n:esc(SHARED_DECK.name)}):T('Mazo cargado desde el enlace')}</p><p class="sub">${esc(presetSummary(SHARED_DECK))}</p></div>`:''}
+  <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button></div>
   <div class="center" id="insb"></div>
   ${APPCHECK_SITE_KEY?`<p class="rcn">${T('Protegido por reCAPTCHA de Google:')} <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${T('Privacidad')}</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">${T('Condiciones')}</a></p>`:''}</div>`;
   on('mk',async e=>{
@@ -135,8 +136,8 @@ function home(err=''){
     APP.isHost=true;sv();listen();
     sweep();
   });
-  on('jn',async e=>{
-    const btn=e.currentTarget,c=document.getElementById('c').value.trim().toUpperCase(),n=document.getElementById('n').value.trim();
+  const doJoin=async()=>{
+    const btn=document.getElementById('jn'),c=document.getElementById('c').value.trim().toUpperCase(),n=document.getElementById('n').value.trim();
     if(c.length!==4||!n)return home(T('Escribí el código de 4 letras y tu nombre.'));
     btn.disabled=true;
     try{
@@ -150,7 +151,9 @@ function home(err=''){
       }
       APP.code=c;sv();listen();
     }catch(err){home(T('No se pudo entrar a la sala. Revisá el código y tu conexión.'))}
-  });
+  };
+  on('jn',doJoin);
+  ['c','n'].forEach(id=>{const el=document.getElementById(id);if(el)el.onkeydown=ev=>{if(ev.key==='Enter')doJoin()}});
   if(SALA){const c=document.getElementById('c');if(c&&!c.value){c.value=SALA;document.getElementById('n').focus()}}
   refreshInstall();
 }
