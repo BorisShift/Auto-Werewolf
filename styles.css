@@ -117,6 +117,19 @@ body[data-ph="day"] .av{background:hsl(var(--ah,220) 54% 42%)}
 .ph.win h1{font:700 34px/1.15 var(--disp)}
 .ph.win .msg{font:500 16px/1.55 var(--ui);color:var(--mut);max-width:52ch}
 body.host .ph.win h1{font-size:46px}body.host .ph.win .msg{font-size:18px;max-width:60ch}
+/* Escala ajustable del proyector (A− / A+) */
+body.view{--vs:1;font-size:calc(15px * var(--vs))}
+body.view .ph h1{font-size:calc(34px * var(--vs))}
+body.view .msg{font-size:calc(38px * var(--vs))}
+body.view .msg.tr,body.view .ph .msg.tr{font-size:calc(22px * var(--vs))}
+body.view .msg.sm{font-size:calc(20px * var(--vs))}
+body.view .msg.sm.tr{font-size:calc(17px * var(--vs))}
+body.view .chip{font-size:calc(16px * var(--vs))}
+body.view .tmr b{font-size:calc(56px * var(--vs))}
+body.view .verdict{font-size:calc(26px * var(--vs))}
+body.view .ph.win h1{font-size:calc(46px * var(--vs))}
+body.view .ph.win .msg{font-size:calc(18px * var(--vs))}
+#hdr .ib.txt{width:auto;padding:0 10px;font-size:13px;font-weight:700}
 
 /* ---------- Código de sala ---------- */
 .code{display:flex;gap:10px;justify-content:center;margin:6px 0 4px}

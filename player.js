@@ -5,7 +5,7 @@ import {db,ref,set} from "./firebase.js";
 import {R,LINKS,stepCfg} from "./engine.js";
 import {T,RT,rn,M,G,linkName,winText} from "./i18n.js";
 import {APP,$,esc,on,voteTx,P,ls,alive,nm,ctxOf,exhausted,shownName,emb,stepTxt,myG,canVibrate,hooks} from "./state.js";
-import {ic,av,phase,chip,langSw,bilSw,genSw,msgP,trS,rolesTable,endMsg,openCard,voteBars,liveVotes,turnBar,deckView,fallen,pubView,pauseBanner,chronView,vSay,tickTimer,renameSheet,bindInfo,downloadChron,dlBtn} from "./ui.js";
+import {ic,av,phase,chip,langSw,bilSw,genSw,msgP,trS,rolesTable,endMsg,openCard,voteBars,liveVotes,turnBar,deckView,fallen,pubView,phrasesView,pauseBanner,chronView,vSay,tickTimer,renameSheet,bindInfo,downloadChron,dlBtn} from "./ui.js";
 
 export function drawPlayer(){
   const S=APP.S,PL=APP.PL,VOTE=APP.VOTE,me=APP.me,code=APP.code;
@@ -111,7 +111,7 @@ export function drawPlayer(){
       }
       h+='</div>';
     }
-    h+=voteBars()+`<div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}${pubView()}`;
+    h+=voteBars()+`<div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>${fallen()}${pubView()}${phrasesView()}`;
     const dc=rl.day;let x='';
     if(dc){
       if(!(dc.once&&p.used)&&!APP.DACT[me]&&!APP.dayPick)x=`<button class="btn alt" id="hw">${esc(dc.label)}</button>`;

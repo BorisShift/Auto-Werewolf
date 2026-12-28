@@ -9,7 +9,7 @@ import {LANG,setLang,T,RT,mk,setGender,lines,winText} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {unlockAudio,rptSync,repeatLast,loadV,say} from "./speech.js";
 import {APP,CFG,TEST,SIM,VER,SALA,SHARED_DECK,$,clean,esc,sleep,nap,on,pick,pickI,arr,OLD,sv,ld,forget,ping,until,put,P,ls,alive,winner,ctxOf,exhausted,spList,packNames,nmA,myG,turnLimit,log,pubLog,buzz,hooks} from "./state.js";
-import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,presetSummary} from "./ui.js";
+import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,syncDeathsView,presetSummary} from "./ui.js";
 import {botTick,clearBots} from "./bots.js";
 import {drawHost} from "./host.js";
 import {drawView} from "./view.js";
@@ -188,6 +188,25 @@ function togglePause(){
   }
 }
 
+/* ---------- Escala y pantalla completa (vista de proyector) ---------- */
+const VSCALES=[.85,1,1.15,1.3,1.45];
+let vScale=1;
+try{const v=+localStorage.getItem('aw-vscale');if(VSCALES.includes(v))vScale=v}catch(e){}
+function applyViewScale(){
+  if(!APP.VIEW)return;
+  document.body.style.setProperty('--vs',String(vScale));
+  const zm=document.getElementById('zm'),zp=document.getElementById('zp');
+  if(zm)zm.disabled=vScale<=VSCALES[0];
+  if(zp)zp.disabled=vScale>=VSCALES[VSCALES.length-1];
+}
+function syncFsBtn(){
+  const fs=document.getElementById('fs');if(!fs||!APP.VIEW)return;
+  const full=!!document.fullscreenElement;
+  fs.innerHTML=ic(full?'min':'max');
+  fs.title=fs.ariaLabel=T(full?'Salir de pantalla completa':'Pantalla completa');
+}
+document.addEventListener('fullscreenchange',syncFsBtn);
+
 function draw(){
   const b=document.getElementById('lv');b.hidden=!APP.code;document.getElementById('hdr').hidden=!APP.code;
   b.innerHTML=`${ic('exit')}<span>${T(APP.isHost?'Cerrar sala':'Salir')}</span>`;
@@ -200,6 +219,17 @@ function draw(){
   if(k!==APP.lastK){APP.lastK=k;APP.sel=[];APP.picking=false;APP.dayPick=false;if(S.phase==='lobby'||S.phase==='roles')APP.stepSeen={}}
   document.body.dataset.ph=S.phase==='day'?'day':'night';clean();
   document.body.classList.toggle('host',APP.isHost||APP.VIEW);document.body.classList.toggle('view',APP.VIEW);
+  if(APP.VIEW){
+    const zm=document.getElementById('zm'),zp=document.getElementById('zp'),fs=document.getElementById('fs');
+    zm.hidden=false;zm.textContent='A−';zm.title=zm.ariaLabel=T('Achicar texto');
+    zp.hidden=false;zp.textContent='A+';zp.title=zp.ariaLabel=T('Agrandar texto');
+    const stepV=d=>{const i=Math.min(VSCALES.length-1,Math.max(0,VSCALES.indexOf(vScale)+d));vScale=VSCALES[i];try{localStorage.setItem('aw-vscale',String(vScale))}catch(e){}applyViewScale()};
+    zm.onclick=()=>stepV(-1);zp.onclick=()=>stepV(1);
+    applyViewScale();
+    fs.hidden=!document.fullscreenEnabled;
+    if(!fs.hidden){syncFsBtn();fs.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})}}
+    syncDeathsView();
+  }
   if(APP.isHost){
     AMB.setMode(S.phase==='day'?'day':S.phase==='end'?'end':'night');
     const sb=document.getElementById('snd');sb.hidden=false;sb.innerHTML=ic(AMB.isOn()?'vol':'mute');sb.title=sb.ariaLabel=T('Sonido ambiente');
@@ -266,7 +296,9 @@ async function loop(N,msg){
 async function resumeHost(){
   await until(()=>APP.S&&Object.keys(APP.PL).length&&APP.memLoaded&&APP.secLoaded&&APP.cfgLoaded);
   await sleep(800);
-  const u={};ls().forEach(x=>{
+  const u={};
+  if(APP.S&&APP.S.dth)u[`rooms/${APP.code}/s/dth`]=null;
+  ls().forEach(x=>{
     if(x.shoot||x.shootT){u[`rooms/${APP.code}/players/${x.id}/shoot`]=null;u[`rooms/${APP.code}/players/${x.id}/shootT`]=null}
     if(x.info)u[`rooms/${APP.code}/secret/${x.id}/info`]=null;
     if(x.victim)u[`rooms/${APP.code}/secret/${x.id}/victim`]=null;

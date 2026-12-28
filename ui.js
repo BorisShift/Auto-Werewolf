@@ -3,7 +3,7 @@
    ============================================================ */
 import {db,ref,set,update} from "./firebase.js";
 import {R,encodeDeck,minPlayers} from "./engine.js";
-import {LANG,T,RT,rn,M,Min,otherLang,mk,G,teamName} from "./i18n.js";
+import {LANG,T,RT,rn,M,Min,otherLang,inLang,mk,G,teamName} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {say} from "./speech.js";
 import {downloadChron as dlSummary} from "./summary.js";
@@ -26,7 +26,9 @@ export const IC={
   repeat:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/>',
   pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
-  play:'<polygon points="6,4 20,12 6,20"/>'
+  play:'<polygon points="6,4 20,12 6,20"/>',
+  max:'<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  min:'<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>'
 };
 export const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
 /* Paleta curada de 12 tonos distintos: mismo color en todos los dispositivos según el nombre (sin depender del rol). */
@@ -163,12 +165,61 @@ export function tickTimer(){
 }
 setInterval(tickTimer,500);
 
+function deathMarkup(list,more=false){
+  const items=arr(list);
+  return `<div><p class="dt-k">${T(more?(items.length>1?'Además cayeron':'Además cayó'):(items.length>1?'Esta noche cayeron':'Esta noche cayó'))}</p>${items.map((d,i)=>{
+    const s=M(d.text);let c=s.startsWith(d.name)?s.slice(d.name.length).trim():s;c=c.charAt(0).toUpperCase()+c.slice(1);
+    let tr='';
+    if(APP.BIL){const s2=Min(d.text,otherLang());let c2=s2.startsWith(d.name)?s2.slice(d.name.length).trim():s2;c2=c2.charAt(0).toUpperCase()+c2.slice(1);if(c2&&c2!==c)tr=`<span class="trs" lang="${otherLang()}">${esc(c2)}</span>`}
+    return `<h1 class="dt-n" style="animation-delay:${i*1.4}s">${esc(d.name)}</h1><p class="dt-c" style="animation-delay:${i*1.4+.6}s">${esc(c)}${tr}</p>`;
+  }).join('')}</div>`;
+}
 export async function showDeaths(list,speech,more=false){
   const el=document.getElementById('dth');
-  el.innerHTML=`<div><p class="dt-k">${T(more?(list.length>1?'Además cayeron':'Además cayó'):(list.length>1?'Esta noche cayeron':'Esta noche cayó'))}</p>${list.map((d,i)=>{const s=M(d.text);let c=s.startsWith(d.name)?s.slice(d.name.length).trim():s;c=c.charAt(0).toUpperCase()+c.slice(1);return `<h1 class="dt-n" style="animation-delay:${i*1.4}s">${esc(d.name)}</h1><p class="dt-c" style="animation-delay:${i*1.4+.6}s">${esc(c)}</p>`}).join('')}</div>`;
+  if(APP.isHost)put('s/dth',{at:Date.now(),more:!!more,list}).catch(()=>{});
+  el.innerHTML=deathMarkup(list,more);
   el.hidden=false;void el.offsetWidth;el.classList.add('on');AMB.fx('muerte');
   await nap(500);await say(speech);await nap(1000);
+  if(APP.isHost)put('s/dth',null).catch(()=>{});
   el.classList.remove('on');await sleep(APP.FAST?200:950);el.hidden=true;el.innerHTML='';
+}
+/* Sincroniza la pantalla dramática de muertes en la vista del proyector cuando la mesa la activa o la cierra. */
+let viewDthAt=0,viewDthT=0;
+export function syncDeathsView(){
+  if(!APP.VIEW)return;
+  const el=document.getElementById('dth'),d=APP.S&&APP.S.dth;
+  if(d&&d.at){
+    clearTimeout(viewDthT);
+    if(d.at!==viewDthAt){
+      viewDthAt=d.at;
+      el.innerHTML=deathMarkup(d.list,!!d.more);
+      el.hidden=false;void el.offsetWidth;el.classList.add('on');
+    }
+  }else if(viewDthAt){
+    viewDthAt=0;
+    el.classList.remove('on');
+    clearTimeout(viewDthT);
+    viewDthT=setTimeout(()=>{if(!viewDthAt){el.hidden=true;el.innerHTML=''}},950);
+  }
+}
+
+/* Guía rápida y discreta de frases para el debate (en el celular del jugador durante el día). */
+const DEBATE_PHRASES=[
+  'Sospecho de… porque…',
+  'Confío en… porque…',
+  'No soy lobo, soy de la aldea.',
+  '¿Por qué votaste a favor / en contra?',
+  'Secundo la votación contra…',
+  'Todavía no tenemos pruebas suficientes.',
+  '¿Alguien tiene información de esta noche?',
+  'Por mí podemos pasar a la noche.'
+];
+export function phrasesView(){
+  const L2=otherLang();
+  return `<div class="card chron"><details><summary>${T('Frases para el debate')}</summary><ul>${DEBATE_PHRASES.map(p=>{
+    const a=T(p),b=APP.BIL?inLang(L2,()=>T(p)):'';
+    return `<li>${esc(a)}${b&&b!==a?`<span class="trs" lang="${L2}">${esc(b)}</span>`:''}</li>`;
+  }).join('')}</ul></details></div>`;
 }
 
 export function openRole(k){
