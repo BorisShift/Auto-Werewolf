@@ -10,6 +10,7 @@ import {AMB} from "./audio.js";
 import {unlockAudio,rptSync,repeatLast,loadV,say} from "./speech.js";
 import {APP,CFG,TEST,SIM,VER,SALA,SHARED_DECK,$,clean,esc,sleep,nap,on,pick,pickI,arr,OLD,sv,ld,forget,ping,until,put,P,ls,alive,winner,ctxOf,exhausted,spList,packNames,nmA,myG,turnLimit,log,pubLog,buzz,hooks} from "./state.js";
 import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,syncDeathsView,showCue,syncCueView,presetSummary} from "./ui.js";
+import {guideSheet} from "./guide.js";
 import {botTick,clearBots} from "./bots.js";
 import {drawHost} from "./host.js";
 import {drawView} from "./view.js";
@@ -143,6 +144,7 @@ function home(err=''){
   <div class="card hostcard"><div class="hch"><span class="ai">${ic('mic')}</span><div><h2>${T('Crear una mesa')}</h2><p>${T('Este dispositivo narra la partida y gestiona la sala.')}</p></div></div>
   ${SHARED_DECK?`<div class="sdeck"><p class="eyebrow">${SHARED_DECK.name?T('Mazo cargado desde el enlace: «{n}»',{n:esc(SHARED_DECK.name)}):T('Mazo cargado desde el enlace')}</p><p class="sub">${esc(presetSummary(SHARED_DECK))}</p></div>`:''}
   <button class="btn alt" id="mk">${T('Crear sala en este dispositivo')} <small>${T('(mesa)')}</small></button></div>
+  <div class="center"><button type="button" class="linkb" id="gd">${ic('book')}${T('Guía y catálogo de roles')}</button></div>
   <div class="center" id="insb"></div>
   ${APPCHECK_SITE_KEY?`<p class="rcn">${T('Protegido por reCAPTCHA de Google:')} <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${T('Privacidad')}</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">${T('Condiciones')}</a></p>`:''}</div>`;
   on('mk',async e=>{
@@ -169,6 +171,7 @@ function home(err=''){
     }catch(err){home(T('No se pudo entrar a la sala. Revisá el código y tu conexión.'))}
   };
   on('jn',doJoin);
+  on('gd',()=>guideSheet('game'));
   ['c','n'].forEach(id=>{const el=document.getElementById(id);if(el)el.onkeydown=ev=>{if(ev.key==='Enter')doJoin()}});
   if(SALA){const c=document.getElementById('c');if(c&&!c.value){c.value=SALA;document.getElementById('n').focus()}}
   refreshInstall();
