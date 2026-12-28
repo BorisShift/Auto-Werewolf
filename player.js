@@ -4,7 +4,7 @@
 import {db,ref,set} from "./firebase.js";
 import {R,LINKS,stepCfg} from "./engine.js";
 import {T,RT,rn,M,G,linkName,winText} from "./i18n.js";
-import {APP,$,esc,on,voteTx,P,ls,alive,nm,ctxOf,exhausted,shownName,emb,stepTxt,myG,hooks} from "./state.js";
+import {APP,$,esc,on,voteTx,P,ls,alive,nm,ctxOf,exhausted,shownName,emb,stepTxt,myG,canVibrate,hooks} from "./state.js";
 import {ic,av,phase,chip,langSw,bilSw,genSw,msgP,trS,rolesTable,endMsg,openCard,voteBars,liveVotes,turnBar,deckView,fallen,pubView,pauseBanner,chronView,vSay,tickTimer,renameSheet,bindInfo,downloadChron,dlBtn} from "./ui.js";
 
 export function drawPlayer(){
@@ -31,7 +31,13 @@ export function drawPlayer(){
     const anim=Date.now()-APP.cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
     return APP.card?`<div class="flip open${anim?' go':''}">${both}</div>`:anim&&APP.cardAt?`<div class="flip back">${both}</div>`:backFace(true);
   };
-  if(ph==='lobby'){const L=ls();show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div><div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div><div class="card"><h2>${T('Cómo te nombra el narrador')}</h2>${genSw(false)}</div>`);on('rn',renameSheet);return}
+  if(ph==='lobby'){
+    const L=ls(),vibCard=canVibrate()?`<div class="card"><h2>${T('Vibración')}</h2><label class="opt" style="border-top:0;padding-top:2px"><span class="ot"><b>${T('Vibrar al amanecer y al abrirse una votación')}</b></span><input type="checkbox" id="vib"${APP.VIB?' checked':''}><i class="sw" aria-hidden="true"></i></label></div>`:'';
+    show(`${phase('users',T('Hola, {n}',{n:esc(p.name)}),`<p class="sub">${T('Ya estás en la sala. La partida empieza cuando la mesa la inicie.')}</p>`,{br:1})}<div class="card"><div class="ch"><h2>${T('En la sala')}</h2><span class="badge">${L.length}</span></div><div class="chips">${L.map(x=>chip(x.name)).join('')}</div></div><div class="center"><button class="linkb" id="rn">${T('Cambiar mi nombre')}</button></div><div class="card"><h2>${T('Idioma')}</h2>${langSw('l')}<div class="center">${bilSw()}</div></div><div class="card"><h2>${T('Cómo te nombra el narrador')}</h2>${genSw(false)}</div>${vibCard}`);
+    on('rn',renameSheet);
+    const vb=document.getElementById('vib');if(vb)vb.onchange=ev=>{APP.VIB=ev.target.checked;try{localStorage.setItem('aw-vib',APP.VIB?'1':'0')}catch(e){}};
+    return;
+  }
   if(ph==='end'){show(`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}${rolesTable()}${chronView()}${dlBtn()}`);on('dl',downloadChron);return}
   if(ph==='roles'){
     show(`${phase('cards',T('Tu carta'),`<p class="sub">${T('Mirala sin que nadie vea tu pantalla.')}</p>`)}${cardView()}${p.ready?`<p class="sub c" style="margin-top:16px">${T('Listo. Esperando a los demás…')}</p>`:`<button class="btn" id="ok">${T('Ya vi mi rol')}</button>`}${deckBtn}`);
@@ -88,12 +94,12 @@ export function drawPlayer(){
     return;
   }
   if(ph==='day'){
-    const hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
+    const hasStmr=VOTE&&VOTE.status==='second'&&(S.suntil||S.srem!=null),hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
     let h=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}${S.paused?pauseBanner():''}`;
-    if(!VOTE&&!APP.picking&&!S.hunt&&!S.paused)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button>`;
+    if(!VOTE&&!APP.picking&&!S.hunt&&!S.paused)h+=`<button class="btn" id="ov">${T('Abrir votación')}</button><div class="center"><button class="linkb" id="slp" aria-pressed="${p.ready?'true':'false'}" style="${p.ready?'color:var(--ac);border-color:color-mix(in srgb,var(--ac) 45%,transparent)':''}">${ic('moon')}${T(p.ready?G('Listo para dormir','Lista para dormir'):'Quiero pasar a la noche')}</button></div>`;
     if(!VOTE&&APP.picking)h+=`<div class="card"><h2>${T('¿Contra quién abrís la votación?')}</h2><div class="grid">${A.filter(x=>x.id!==me).map(x=>`<button data-o="${x.id}">${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div><button class="btn alt" id="cn">${T('Cancelar')}</button></div>`;
     if(VOTE){
-      h+=`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;
+      h+=`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}`;
       if(VOTE.status==='second'){
         if(VOTE.opener===me)h+=`<p class="sub">${T('Esperando que alguien la secunde.')}</p><button class="btn alt" id="cv">${T('Cancelar votación')}</button>`;
         else if(VOTE.target!==me)h+=`<button class="btn" id="sc">${T('Secundar votación')}</button>`;
@@ -115,6 +121,7 @@ export function drawPlayer(){
     h+=cardView(x)+deckBtn;
     show(h);
     on('ov',()=>{APP.picking=true;hooks.draw()});on('cn',()=>{APP.picking=false;hooks.draw()});
+    on('slp',()=>set(ref(db,`rooms/${code}/players/${me}/ready`),!p.ready).catch(()=>{}));
     on('hw',()=>{APP.dayPick=true;hooks.draw()});on('hc',()=>{APP.dayPick=false;hooks.draw()});
     $.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{APP.dayPick=false;set(ref(db,`rooms/${code}/dact/${me}`),b.dataset.h)});
     $.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{APP.picking=false;

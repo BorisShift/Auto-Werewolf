@@ -1,13 +1,13 @@
 /* ============================================================
    Componentes visuales compartidos (mesa, proyector y celulares).
    ============================================================ */
-import {db,ref,set} from "./firebase.js";
+import {db,ref,set,update} from "./firebase.js";
 import {R,encodeDeck,minPlayers} from "./engine.js";
 import {LANG,T,RT,rn,M,Min,otherLang,mk,G,teamName} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {say} from "./speech.js";
 import {downloadChron as dlSummary} from "./summary.js";
-import {APP,SIM,$,esc,sleep,nap,on,arr,ls,nm,shownName,emb,spOf,myG,ping,hooks} from "./state.js";
+import {APP,SIM,$,esc,sleep,nap,on,arr,put,ls,nm,shownName,emb,spOf,myG,buzz,ping,hooks} from "./state.js";
 
 /* Íconos de línea (SVG, heredan el color del texto). */
 export const IC={
@@ -124,11 +124,26 @@ export const timeUp=()=>APP.S.until&&!APP.S.paused&&Date.now()>=APP.S.until&&!AP
 export function fmtClock(r){const s=Math.ceil(r/1000);return r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!')}
 export function tickTimer(){
   const S=APP.S;if(!S||S.phase!=='day')return;
+  const se=document.getElementById('stmr');
+  if(se&&(S.suntil||S.srem!=null)){
+    const sr=S.paused?(S.srem||0):Math.max(0,(S.suntil||0)-Date.now());
+    se.textContent=S.paused?`${T('En pausa')} (${Math.ceil(sr/1000)} s)`:T('Quedan {s} s',{s:Math.ceil(sr/1000)});
+    if(APP.isHost&&!S.paused&&S.suntil&&!sr&&APP.VOTE&&APP.VOTE.status==='second'){
+      APP.VOTE=APP.VRAW=null;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
+      put('vote',null);put('ballots',null);
+      update(ref(db,`rooms/${APP.code}/s`),{suntil:null,srem:null}).catch(()=>{});
+    }
+  }
   const ve=document.getElementById('vtmr');
   if(ve&&(S.vuntil||S.vrem!=null)){
     const vr=S.paused?(S.vrem||0):Math.max(0,(S.vuntil||0)-Date.now());
     ve.textContent=S.paused?`${T('En pausa')} (${Math.ceil(vr/1000)} s)`:T('Quedan {s} s',{s:Math.ceil(vr/1000)});
     if(APP.isHost&&!S.paused&&S.vuntil&&!vr&&APP.VOTE&&APP.VOTE.status==='voting'&&!APP.closeV){APP.closeV=true;ping()}
+  }
+  if(!S.paused&&S.until&&Date.now()>=S.until&&APP.timerDrawn!==S.until){
+    APP.timerDrawn=S.until;
+    if(!APP.isHost&&!APP.VIEW)buzz([50,40,50]);
+    if(APP.isHost||APP.VIEW)hooks.draw();
   }
   if(!(APP.isHost||APP.VIEW)||(!S.until&&S.rem==null))return;
   const el=document.getElementById('tmr');
@@ -139,7 +154,6 @@ export function tickTimer(){
   if(!S.until)return;
   const r=Math.max(0,S.until-Date.now());
   if(el){el.textContent=fmtClock(r);el.parentElement.classList.toggle('low',r<30000)}
-  if(!r&&APP.timerDrawn!==S.until){APP.timerDrawn=S.until;hooks.draw()}
   if(!APP.isHost)return;
   if(r>0&&r<=30000&&APP.tickSaid!==S.until){APP.tickSaid=S.until;AMB.fx('reloj')}
   if(!r&&APP.timerSaid!==S.until&&!APP.VOTE){APP.timerSaid=S.until;say(mk('dtime'))}

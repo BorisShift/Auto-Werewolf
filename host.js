@@ -167,6 +167,7 @@ export function drawHost(){
         ${opt('rv',CFG.reveal,T('Revelar el rol de cada eliminado'),T('Al morir, todos ven qué carta tenía.'))}
         ${opt('ov2',CFG.openVote,T('Votación a la vista'),T('Se ve en vivo quién vota a favor y quién en contra.'))}
         ${stepper('u',T('Tiempo por turno nocturno'),CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite'),T('Si alguien no actúa a tiempo, su turno se omite.'))}
+        ${stepper('st2',T('Tiempo para secundar'),CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite'),T('Si nadie secunda un pedido de votación a tiempo, se cancela solo.'))}
         ${stepper('vt2',T('Tiempo para votar'),CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite'),T('Si se acaba el tiempo, la votación se cierra con los votos actuales.'))}
         ${opt('tm',CFG.timer,T('Temporizador de debate'),T('Avisa cuando se acaba el tiempo; no corta el debate.'))}
         ${stepper('tm',T('Minutos por día'),CFG.tmin)}
@@ -185,6 +186,8 @@ export function drawHost(){
       on('wm',()=>setW(CFG.wolves-1));on('wp',()=>setW(CFG.wolves+1));
       const setU=v=>{CFG.turn=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('uv').textContent=CFG.turn?T('{n} s',{n:CFG.turn}):T('Sin límite')};
       on('um',()=>setU(CFG.turn-15));on('up',()=>setU(CFG.turn+15));
+      const setSt=v=>{CFG.stime=Math.min(120,Math.max(0,v));saveCfg();document.getElementById('st2v').textContent=CFG.stime?T('{n} s',{n:CFG.stime}):T('Sin límite')};
+      on('st2m',()=>setSt(CFG.stime-15));on('st2p',()=>setSt(CFG.stime+15));
       const setVt=v=>{CFG.vtime=Math.min(180,Math.max(0,v));saveCfg();document.getElementById('vt2v').textContent=CFG.vtime?T('{n} s',{n:CFG.vtime}):T('Sin límite')};
       on('vt2m',()=>setVt(CFG.vtime-15));on('vt2p',()=>setVt(CFG.vtime+15));
       const setT=v=>{CFG.tmin=Math.min(15,Math.max(1,v));saveCfg();document.getElementById('tmv').textContent=T('{n} min',{n:CFG.tmin})};
@@ -234,16 +237,17 @@ export function drawHost(){
   }
   if(p==='day'){
     const A=alive(),V=A.filter(x=>!x.novote),nv=VOTE?Object.keys(VOTE.votes||{}).length:0;
-    const off=V.filter(x=>x.online===false).length;
-    const hasTmr=S.until||S.rem!=null,hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
+    const off=V.filter(x=>x.online===false).length,slp=A.filter(x=>x.ready).length;
+    const hasTmr=S.until||S.rem!=null,hasStmr=VOTE&&VOTE.status==='second'&&(S.suntil||S.srem!=null),hasVtmr=VOTE&&VOTE.status==='voting'&&(S.vuntil||S.vrem!=null);
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
     ${S.paused?pauseBanner():''}
     <div class="cols"><div>
     ${hasTmr?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}${S.paused?` · <span class="tag">${T('En pausa')}</span>`:''}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
+    ${VOTE?`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
     ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}
     <div class="mzact"><button class="btn" id="zz" ${VOTE||S.hunt||S.paused?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button><button class="btn alt" id="pz">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button></div>
+    ${slp&&!VOTE&&!S.hunt?`<p class="sub c" style="font-size:13px;margin-top:8px">${T('Quieren ir a dormir: {a} de {b}',{a:slp,b:A.length})}</p>`:''}
     </div><div>
     <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}

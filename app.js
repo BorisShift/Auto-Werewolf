@@ -8,7 +8,7 @@ import {R,LINKS,stepCfg,validChoice,nightSteps,tally,unanimous,isBlocked,seen,re
 import {LANG,setLang,T,RT,mk,setGender,lines,winText} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {unlockAudio,rptSync,repeatLast,loadV,say} from "./speech.js";
-import {APP,CFG,TEST,SIM,VER,SALA,SHARED_DECK,$,clean,esc,sleep,nap,on,pick,pickI,arr,OLD,sv,ld,forget,ping,until,put,P,ls,alive,winner,ctxOf,exhausted,spList,packNames,nmA,myG,turnLimit,log,pubLog,hooks} from "./state.js";
+import {APP,CFG,TEST,SIM,VER,SALA,SHARED_DECK,$,clean,esc,sleep,nap,on,pick,pickI,arr,OLD,sv,ld,forget,ping,until,put,P,ls,alive,winner,ctxOf,exhausted,spList,packNames,nmA,myG,turnLimit,log,pubLog,buzz,hooks} from "./state.js";
 import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,presetSummary} from "./ui.js";
 import {botTick,clearBots} from "./bots.js";
 import {drawHost} from "./host.js";
@@ -47,7 +47,18 @@ function listen(){
     const ok=!!x.val();conn(ok);
     if(ok&&!APP.isHost&&!APP.VIEW){onDisconnect(o).set(false);set(o,true).catch(()=>{})}
   });
-  L('/s',x=>{if(!x.exists()){if(!APP.isHost)leave(T('La mesa cerró la sala.'),true);return}APP.S=x.val();draw();ping()});
+  let lastVibPh='',lastVibVote=0;
+  L('/s',x=>{
+    if(!x.exists()){if(!APP.isHost)leave(T('La mesa cerró la sala.'),true);return}
+    const prev=APP.S;APP.S=x.val();
+    const pk=`${APP.S.phase}|${APP.S.n||0}`;
+    if(prev&&pk!==lastVibPh){
+      lastVibPh=pk;
+      if(APP.S.phase==='day')buzz([60,50,60]);
+      else if(APP.S.phase==='roles')buzz([50]);
+    }else if(!prev)lastVibPh=pk;
+    draw();ping();
+  });
   L('/players',x=>{APP.PL=x.val()||{};APP.plLoaded=true;draw();ping()});
   const mergeVote=()=>{APP.VOTE=APP.VRAW?{...APP.VRAW,votes:Object.fromEntries(Object.entries(APP.BAL).filter(([,x])=>x&&x.at===APP.VRAW.at).map(([id,x])=>[id,x.v]))}:null};
   const allBal=()=>{if(APP.balSub)return;APP.balSub=true;onValue(ref(db,b+'/ballots'),x=>{APP.BAL=x.val()||{};mergeVote();draw();ping()},()=>{APP.balSub=false;APP.BAL={};mergeVote();draw()})};
@@ -70,10 +81,21 @@ function listen(){
   L('/chron',x=>{APP.CHRON=x.val();draw()});
   L('/vote',x=>{
     APP.VRAW=x.val();mergeVote();if(!APP.VOTE||APP.VOTE.status!=='voting')APP.closeV=false;
+    if(APP.VOTE&&APP.VOTE.status==='voting'&&APP.VOTE.at!==lastVibVote){lastVibVote=APP.VOTE.at;buzz([80])}
     draw();ping();
     const VOTE=APP.VOTE,k=VOTE?VOTE.status+VOTE.target+(VOTE.at||''):'';
     if(APP.isHost&&k!==APP.lv){
       APP.lv=k;
+      if(VOTE&&VOTE.status==='second'){
+        if(APP.CFGR.stime&&APP.secAt!==VOTE.at){
+          APP.secAt=VOTE.at;
+          if(APP.paused){APP.secRem=APP.CFGR.stime*1000;APP.secEnd=null;put('s/srem',APP.secRem).catch(()=>{})}
+          else{APP.secEnd=Date.now()+APP.CFGR.stime*1000;APP.secRem=null;put('s/suntil',APP.secEnd).catch(()=>{})}
+        }
+      }else if(APP.secEnd||APP.secRem!=null||APP.secAt){
+        APP.secEnd=null;APP.secRem=null;APP.secAt=0;
+        if(APP.S&&APP.S.phase==='day')update(ref(db,`rooms/${APP.code}/s`),{suntil:null,srem:null}).catch(()=>{});
+      }
       if(VOTE&&VOTE.status==='voting'){
         AMB.fx('votacion');
         if(APP.CFGR.vtime&&APP.voteAt!==VOTE.at){
@@ -153,12 +175,14 @@ function togglePause(){
   if(APP.S.phase==='day'){
     if(APP.paused){
       if(APP.dayEnd){APP.dayRem=Math.max(0,APP.dayEnd-Date.now());APP.dayEnd=null}
+      if(APP.secEnd){APP.secRem=Math.max(0,APP.secEnd-Date.now());APP.secEnd=null}
       if(APP.voteEnd){APP.voteRem=Math.max(0,APP.voteEnd-Date.now());APP.voteEnd=null}
-      update(ref(db,`rooms/${APP.code}/s`),{paused:true,until:null,rem:APP.dayRem,vuntil:null,vrem:APP.voteRem}).catch(()=>{});
+      update(ref(db,`rooms/${APP.code}/s`),{paused:true,until:null,rem:APP.dayRem,suntil:null,srem:APP.secRem,vuntil:null,vrem:APP.voteRem}).catch(()=>{});
     }else{
       if(APP.dayRem!=null){APP.dayEnd=Date.now()+APP.dayRem;APP.dayRem=null}
+      if(APP.secRem!=null&&APP.VOTE&&APP.VOTE.status==='second'){APP.secEnd=Date.now()+APP.secRem;APP.secRem=null}else APP.secRem=null;
       if(APP.voteRem!=null&&APP.VOTE&&APP.VOTE.status==='voting'){APP.voteEnd=Date.now()+APP.voteRem;APP.voteRem=null}else APP.voteRem=null;
-      update(ref(db,`rooms/${APP.code}/s`),{paused:null,until:APP.dayEnd||null,rem:null,vuntil:APP.voteEnd||null,vrem:null}).catch(()=>{});
+      update(ref(db,`rooms/${APP.code}/s`),{paused:null,until:APP.dayEnd||null,rem:null,suntil:APP.secEnd||null,srem:null,vuntil:APP.voteEnd||null,vrem:null}).catch(()=>{});
     }
     ping();
   }
@@ -209,8 +233,8 @@ async function startGame(){
   keepAwake();
   const ids=Object.keys(APP.PL),deck=buildDeck(ids.length,CFG.wolves,spList());
   const u={[`rooms/${APP.code}/mem`]:{g:Date.now()},[`rooms/${APP.code}/chron`]:null,
-    [`rooms/${APP.code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
-  APP.pre=null;APP.LOG=[];APP.PUB=[];APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.dropReq=null;
+    [`rooms/${APP.code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,stime:CFG.stime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
+  APP.pre=null;APP.LOG=[];APP.PUB=[];APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.dropReq=null;
   ids.forEach((id,i)=>{u[`rooms/${APP.code}/secret/${id}`]={role:deck[i]}});
   await update(ref(db),u);
   await syncSecrets();
@@ -396,12 +420,14 @@ async function night(N){
   const ck=()=>put('mem/night',{N,q,done:[...done]});
   APP.LOGH=mk('h',{p:'night',n:N});
   if(!sv0){
+    const cu={};
     const prevSil=arr(APP.MEM.silenced);
     if(prevSil.length){
-      const cu={[`rooms/${APP.code}/mem/silenced`]:null};
+      cu[`rooms/${APP.code}/mem/silenced`]=null;
       prevSil.forEach(id=>{if(APP.PL[id]&&!APP.PL[id].spared)cu[`rooms/${APP.code}/players/${id}/novote`]=null});
-      await update(ref(db),cu);
     }
+    Object.keys(APP.PL).forEach(id=>{if(APP.PL[id]?.ready)cu[`rooms/${APP.code}/players/${id}/ready`]=false});
+    if(Object.keys(cu).length)await update(ref(db),cu);
     await put('pack',null);await ck();
     const nl=mk('line',{g:'night',i:pickI(lines().night)});AMB.fx('anochecer');
     await put('s',{phase:'night',n:N,msg:nl});await say(nl);await nap(1200);
@@ -460,8 +486,8 @@ async function day(msg,N){
   APP.LOGH=mk('h',{p:'day',n:N});
   await put('mem/night',null);
   APP.dayEnd=APP.S&&APP.S.phase==='day'&&APP.S.n===N&&APP.S.until?APP.S.until:APP.CFGR.timer?Date.now()+APP.CFGR.timer*60000:null;
-  APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.paused=false;
-  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:APP.susTxt||null,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
+  APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.paused=false;
+  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:APP.susTxt||null,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,suntil:APP.paused?null:(APP.secEnd||null),srem:APP.paused?APP.secRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
   await put('s',dayS(msg,null));
   const sp=APP.pre===null?msg:APP.pre;APP.pre=null;
   if(winner()){APP.pre=sp;return msg}
@@ -469,7 +495,7 @@ async function day(msg,N){
   const annDay=(extra,res)=>{const f=async tx=>{const t=f.said?tx:[...tx,...extra];f.said=true;await put('s',dayS(t,res));await say(t)};f.said=false;return f};
   while(true){
     await until(()=>APP.goSleep||APP.dropReq||dayReq()||staleDact().length||(!APP.paused&&APP.VOTE&&APP.VOTE.status==='voting'&&(APP.closeV||voteDone())));
-    if(APP.goSleep){APP.goSleep=false;APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;return ''}
+    if(APP.goSleep){APP.goSleep=false;APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;return ''}
     const stD=staleDact();
     if(!APP.dropReq&&!dayReq()&&stD.length){for(const id of stD)await put(`dact/${id}`,null);continue}
     let m,sp,res=null;
@@ -520,7 +546,7 @@ async function day(msg,N){
         if(sp===undefined)sp=m;
       }
     }
-    if(APP.VOTE&&((APP.PL[APP.VOTE.target]&&!APP.PL[APP.VOTE.target].alive)||(APP.VOTE.status==='second'&&APP.PL[APP.VOTE.opener]&&!APP.PL[APP.VOTE.opener].alive))){APP.VOTE=APP.VRAW=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;await put('vote',null);await put('ballots',null)}
+    if(APP.VOTE&&((APP.PL[APP.VOTE.target]&&!APP.PL[APP.VOTE.target].alive)||(APP.VOTE.status==='second'&&APP.PL[APP.VOTE.opener]&&!APP.PL[APP.VOTE.opener].alive))){APP.VOTE=APP.VRAW=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;await put('vote',null);await put('ballots',null)}
     await put('s',dayS(m,res));
     const hasSp=(Array.isArray(sp)?sp:[sp]).length>0;
     if(winner()){APP.pre=hasSp?sp:'';return m}
@@ -534,7 +560,7 @@ async function rematch(){
   Object.keys(APP.PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
   APP.skip=false;APP.goSleep=false;APP.closeV=false;APP.dropReq=null;APP.paused=false;APP.pauseHook=null;
-  APP.lv='';APP.susTxt='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;
+  APP.lv='';APP.susTxt='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
   APP.timerSaid=0;APP.tickSaid=0;APP.timerDrawn=null;APP.stepSeen={};APP.LOG=[];APP.PUB=[];clearBots();
   await update(ref(db),u);
 }

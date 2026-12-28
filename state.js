@@ -34,7 +34,7 @@ export const okInt=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
 export const cleanRoles=o=>{const r={};specials().forEach(k=>{const n=Math.min(maxCopies(k),Math.max(0,Math.floor(+(o||{})[k]||0)));if(n)r[k]=n});return r};
 
 /* Configuración de la mesa (se recuerda en este dispositivo). */
-export const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,vtime:0,reveal:false,openVote:false};
+export const CFG={wolves:1,roles:{vidente:1,doctor:1},docNoRepeat:true,timer:false,tmin:3,turn:45,vtime:0,stime:45,reveal:false,openVote:false};
 try{
   const o=JSON.parse(localStorage.getItem('aw-cfg')||'null');
   if(o&&typeof o==='object'){
@@ -44,6 +44,7 @@ try{
     if(okInt(o.tmin,1,15))CFG.tmin=o.tmin;
     if(okInt(o.turn,0,180))CFG.turn=o.turn;
     if(okInt(o.vtime,0,180))CFG.vtime=o.vtime;
+    if(okInt(o.stime,0,120))CFG.stime=o.stime;
   }
 }catch(e){}
 export const saveCfg=()=>{try{localStorage.setItem('aw-cfg',JSON.stringify(CFG))}catch(e){}};
@@ -66,15 +67,18 @@ export const APP={
   sel:[],dayPick:false,lv:'',lastK:'',
   plLoaded:false,secLoaded:false,cfgLoaded:false,memLoaded:false,packSub:false,balSub:false,
   susTxt:'',showDeck:false,
-  pre:null,dayEnd:null,dayRem:null,voteEnd:null,voteRem:null,voteAt:0,
+  pre:null,dayEnd:null,dayRem:null,voteEnd:null,voteRem:null,voteAt:0,secEnd:null,secRem:null,secAt:0,
   timerSaid:0,tickSaid:0,timerDrawn:null,resAnim:0,resSeen:0,
   LOG:[],PUB:[],LOGH:'',stepSeen:{},
   card:false,cardT:0,cardAt:0,
-  BIL:false,GEN:''
+  BIL:false,GEN:'',VIB:true
 };
 setFastSpeech(APP.FAST);
 try{APP.BIL=localStorage.getItem('aw-bil')==='1'}catch(e){}
 try{const g=localStorage.getItem('aw-trato');if(g==='m'||g==='f')APP.GEN=g}catch(e){}
+try{APP.VIB=localStorage.getItem('aw-vib')!=='0'}catch(e){}
+export const canVibrate=()=>typeof navigator!=='undefined'&&typeof navigator.vibrate==='function';
+export const buzz=pat=>{if(!APP.VIB||APP.isHost||APP.VIEW||!canVibrate())return;try{navigator.vibrate(pat)}catch(e){}};
 
 /* Ganchos registrados por app.js y bots.js para evitar dependencias circulares. */
 export const hooks={draw:()=>{},leave:()=>{},startGame:()=>{},rematch:()=>{},togglePause:()=>{},botTick:()=>{}};
