@@ -57,9 +57,9 @@ export function drawPlayer(){
     const baseNc=step?stepCfg(p.role,S.step):null,dbl=!!(S.frenzy&&S.step==='lobo');
     const nc=baseNc&&dbl?{...baseNc,pick:2}:baseNc,ncx=step?stepTxt(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
     const mine=!!nc&&!(nc.once&&p.used)&&!exhausted(nc,spent),done=APP.ACT[me]&&APP.ACT[me].key===S.key;
-    const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${(Array.isArray(hl)?hl.includes(x.id):x.id===hl)?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
+    const grid=(sub,opts,extra='',hl=null,top='')=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}${top}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${(Array.isArray(hl)?hl.includes(x.id):x.id===hl)?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
     if(mine&&(grp||!done)){
-      let sub=(dbl?T('Esta noche atacan a <b>dos víctimas</b> por la muerte del Lobo cachorro.')+' ':'')+esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
+      let sub=(dbl?T('Esta noche atacan a <b>dos víctimas</b> por la muerte del Lobo cachorro.')+' ':'')+esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='',top='';
       if(nc.effect==='witch'){
         const v=p.victim;
         sub=(v&&PL[v]?T('Esta noche los lobos atacaron a <b>{n}</b>.',{n:nm(v)}):T('Esta noche los lobos no atacaron a nadie.'))+(spent.kill?'':T(' Tocá un nombre para usar la poción de muerte.'));
@@ -80,13 +80,21 @@ export function drawPlayer(){
       const need2=nc.pick===2&&opts.length>=2;
       if(need2){opts=opts.filter(x=>x.id!==APP.sel[0]);if(APP.sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(APP.sel[0])})}
       if(grp&&(p.mates||[]).length){
-        const pk=Object.entries(APP.PACK).filter(([id,v])=>v&&v.key===S.key&&PL[id]);
-        const fmtT=v=>Array.isArray(v)?v.map(nm).join(' · '):nm(v);
-        extra+=`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Votos de la manada')}</h2></span></div>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span class="rl-p">${av(PL[id].name)}<span>${id===me?T('Vos'):nm(id)}</span></span><b>${fmtT(v.t)}</b></div>`).join(''):`<p class="sub">${T('Todavía nadie eligió.')}</p>`}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
+        const liveMates=(p.mates||[]).filter(id=>PL[id]?.alive);
+        const newSet=new Set((p.newMates||[]).filter(id=>PL[id]?.alive));
+        const newNames=[...newSet].map(id=>PL[id].name);
+        if(liveMates.length){
+          const packIds=[me,...liveMates];
+          top=`<div class="card packcard"><div class="ch"><span class="ch-l"><span class="ai warn">${ic('users')}</span><h2>${T('Tu manada')}</h2></span><span class="badge warn">${packIds.length}</span></div>
+            ${newNames.length?`<div class="packnew">${T(newNames.length===1?'¡Se sumó un nuevo lobo a la manada: {n}!':'¡Se sumaron nuevos lobos a la manada: {n}!',{n:esc(newNames.join(', '))})}</div>`:''}
+            <div class="chips">${packIds.map(id=>`<span class="chip${newSet.has(id)?' newm':''}">${av(PL[id].name)}${esc(PL[id].name)}${id===me?` <small class="pm-me">${T('(vos)')}</small>`:''}${newSet.has(id)?` <span class="tag newt">${T('Nuevo')}</span>`:''}</span>`).join('')}</div></div>`;
+          const fmtT=v=>Array.isArray(v)?v.map(nm).join(' · '):nm(v);
+          extra+=`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Votos de la manada')}</h2></span></div>${packIds.map(id=>{const v=APP.PACK[id]&&APP.PACK[id].key===S.key?APP.PACK[id]:null;return `<div class="rowl"><span class="rl-p">${av(PL[id].name)}<span>${id===me?T('Vos'):nm(id)}</span></span><b${v?'':' class="pm-wait"'}>${v?fmtT(v.t):T('eligiendo…')}</b></div>`}).join('')}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
+        }
       }
       if(nc.optional)extra+=`<button class="btn alt" id="no">${T('No hacer nada')}</button>`;
       else if(!opts.length&&nc.effect!=='witch'&&!(nc.effect==='pyro'&&(p.dousedList||[]).some(id=>PL[id]?.alive))){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
-      grid(sub,opts,extra,grp&&done?APP.ACT[me].t:null);
+      grid(sub,opts,extra,grp&&done?APP.ACT[me].t:null,top);
       const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(grp&&rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
         const t=b.dataset.t;

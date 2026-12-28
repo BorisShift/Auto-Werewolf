@@ -687,7 +687,10 @@ const EN={
   'Infectar a {n} (se convierte en lobo)':'Infect {n} (turns into a werewolf)',
   'Prender fuego (1 rociado)':'Ignite (1 doused)','Prender fuego ({n} rociados)':'Ignite ({n} doused)',
   'Hay una nueva versión disponible.':'A new version is available.','Actualizar':'Update','Cerrar aviso':'Dismiss',
-  'Guía y catálogo de roles':'Guide & role glossary'
+  'Guía y catálogo de roles':'Guide & role glossary',
+  'Tu manada':'Your pack','(vos)':'(you)','Nuevo':'New','eligiendo…':'choosing…',
+  '¡Se sumó un nuevo lobo a la manada: {n}!':'A new werewolf joined the pack: {n}!',
+  '¡Se sumaron nuevos lobos a la manada: {n}!':'New werewolves joined the pack: {n}!'
 };
 
 /* Para las pruebas (tests/i18n.test.mjs). */

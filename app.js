@@ -285,11 +285,13 @@ function draw(){
 
 /* ---------- Lógica del juego (solo corre en la mesa) ---------- */
 async function syncSecrets(){
-  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},CH=arr(APP.MEM.charmed),chSet=new Set(CH),DS=arr(APP.MEM.doused),u={};
+  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},CH=arr(APP.MEM.charmed),chSet=new Set(CH),DS=arr(APP.MEM.doused),seenPk=new Set(arr(APP.MEM.packSeen)),u={};
   all.forEach(x=>{
     const b=`rooms/${APP.code}/secret/${x.id}/`,isP=!!R[x.role]?.pack,kin=kinOf(all,x);
     u[b+'pack']=isP||null;
     u[b+'mates']=isP&&pk.length>1?pk.filter(i=>i!==x.id):null;
+    const nm0=isP&&seenPk.size?pk.filter(i=>i!==x.id&&!seenPk.has(i)):[];
+    u[b+'newMates']=nm0.length?nm0:null;
     u[b+'kin']=kin.length?kin:null;
     const lr=Object.fromEntries(Object.entries(x.links||{}).filter(([t,o])=>LINKS[t]?.showRole&&P(o)).map(([t,o])=>[t,P(o).role]));
     u[b+'linkRoles']=Object.keys(lr).length?lr:null;
@@ -307,7 +309,8 @@ async function syncSecrets(){
 async function startGame(){
   keepAwake();
   const ids=Object.keys(APP.PL),deck=buildDeck(ids.length,CFG.wolves,spList());
-  const u={[`rooms/${APP.code}/mem`]:{g:Date.now()},[`rooms/${APP.code}/chron`]:null,
+  const initPack=ids.filter((id,i)=>R[deck[i]]?.pack);
+  const u={[`rooms/${APP.code}/mem`]:{g:Date.now(),packSeen:initPack},[`rooms/${APP.code}/chron`]:null,
     [`rooms/${APP.code}/cfg`]:{docNoRepeat:!!CFG.docNoRepeat,safeFirst:!!CFG.safeFirst,maxVotes:CFG.maxVotes||0,timer:CFG.timer?CFG.tmin:0,turn:CFG.turn||0,vtime:CFG.vtime||0,stime:CFG.stime||0,reveal:!!CFG.reveal,openVote:!!CFG.openVote,deck:deckCount(deck)}};
   APP.pre=null;APP.LOG=[];APP.PUB=[];APP.paused=false;APP.dayRem=null;APP.dayVotes=0;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.dropReq=null;
   ids.forEach((id,i)=>{
@@ -517,6 +520,10 @@ async function runStep(N,k,q,frenzy=false){
     }
   }else await nap(3000+Math.random()*2500);
   if(r.effect==='witch'||r.effect==='bite')for(const w of live)await put(`secret/${w.id}/victim`,null);
+  if(k==='lobo'){
+    const pkNow=ls().filter(x=>R[x.role]?.pack).map(x=>x.id);
+    if(pkNow.length){await put('mem/packSeen',pkNow);APP.MEM.packSeen=pkNow;await syncSecrets()}
+  }
   await put('s',{phase:'night',n:N,msg:close});await say(close);
   if(notice){await put('s',{phase:'night',n:N,msg:notice});await say(notice)}
   await nap(900);

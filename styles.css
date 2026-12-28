@@ -233,7 +233,12 @@ body.view .slpbar{margin-top:14px;padding:10px 14px}
 @keyframes tk{50%{opacity:.55}}
 /* Tarjetas estilizadas de partida (mesa y compartidas) */
 .card.votecard{border-color:color-mix(in srgb,var(--ac) 28%,var(--line));background:radial-gradient(120% 60% at 50% 0%,color-mix(in srgb,var(--acsoft) 65%,transparent),transparent 65%),var(--surface)}
-.card.warncard,.card.huntcard{border-color:color-mix(in srgb,var(--danger) 32%,var(--line));background:radial-gradient(120% 60% at 50% 0%,color-mix(in srgb,var(--danger) 10%,transparent),transparent 65%),var(--surface)}
+.card.warncard,.card.huntcard,.card.packcard{border-color:color-mix(in srgb,var(--danger) 32%,var(--line));background:radial-gradient(120% 60% at 50% 0%,color-mix(in srgb,var(--danger) 10%,transparent),transparent 65%),var(--surface)}
+.packnew{margin:0 0 12px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--ac) 16%,transparent);border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);color:var(--ac);font-size:13.5px;font-weight:650;line-height:1.4}
+.chip.newm{border-color:color-mix(in srgb,var(--ac) 55%,transparent);background:color-mix(in srgb,var(--acsoft) 75%,var(--surface2))}
+.tag.newt{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 45%,transparent);background:var(--acsoft);font-size:10px;padding:1px 6px}
+.pm-me{color:var(--mut);font-size:12px;font-weight:500}
+.pm-wait{color:var(--mut);font-weight:500;font-style:italic}
 .card.pban{display:flex;align-items:center;gap:12px;padding:13px 16px;border-color:color-mix(in srgb,var(--ac) 35%,transparent);background:color-mix(in srgb,var(--acsoft) 55%,var(--surface))}
 .pban-t{display:flex;flex-direction:column;gap:1px;min-width:0}.pban-t b{font-size:14.5px;color:var(--ac)}.pban-t span{font-size:13px;color:var(--mut)}
 .nstage{max-width:680px;margin:0 auto}
