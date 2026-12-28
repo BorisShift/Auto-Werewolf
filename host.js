@@ -6,7 +6,7 @@ import {LANG,T,RT,rn,G,lines,winText,setupText,rolesSummary} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {unlockAudio,rateLabel,stepRate,setFastSpeech,setVoicePref,refreshVoiceUI,say} from "./speech.js";
 import {APP,CFG,SIM,$,esc,on,pick,okInt,cleanRoles,saveCfg,put,ls,alive,nm,spList,shownName,emb,ping,hooks} from "./state.js";
-import {ic,av,phase,chip,tiles,langSw,bilSw,msgP,rolesTable,endMsg,voteBars,liveVotes,turnBar,deckMini,fallen,readyCard,pubView,pauseBanner,chronView,simView,vSay,timeUp,tickTimer,bindInfo,showQR,viewURL,deckURL,presetSummary,downloadChron,dlBtn} from "./ui.js";
+import {ic,av,phase,chip,tiles,langSw,bilSw,msgP,rolesTable,endMsg,voteBars,liveVotes,turnBar,deckMini,fallen,readyCard,pubView,pauseBanner,chronView,simView,vSay,timeUp,tickTimer,bindInfo,showQR,viewURL,joinURL,deckURL,presetSummary,downloadChron,dlBtn} from "./ui.js";
 import {addBots} from "./bots.js";
 
 /* ---------- Selector de roles del lobby ---------- */
@@ -211,7 +211,7 @@ export function drawHost(){
   if(p==='lobby'){
     if(!document.getElementById('pl')){
       $.innerHTML=`<div class="cols lt"><div>
-      <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(APP.code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Cada jugador escanea el QR con la cámara del celular, o entra con este código.')}</p></div>
+      <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(APP.code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Cada jugador escanea el QR con la cámara del celular, o entra con este código.')}</p><button class="btn alt copybtn" id="cpL">${ic('link')}<span>${T('Copiar enlace de invitación')}</span></button></div>
       <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Jugadores')}</h2></span><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
       <div class="card projcard"><span class="ai">${ic('tv')}</span><div class="pt"><h2>${T('Vista para el proyector')}</h2><p>${T('Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.')}</p></div><a class="btn alt" href="${esc(viewURL())}" target="_blank" rel="noopener">${T('Abrir la vista para el proyector')}</a></div>
       ${SIM?`<div class="card sim"><div class="ch"><h2>${T('Simulación')}</h2><span class="tag">${T('prueba')}</span></div><p class="sub">${T('Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.')}</p>
@@ -250,6 +250,12 @@ export function drawHost(){
       $.querySelectorAll('.card.acc').forEach(d=>d.addEventListener('toggle',()=>{openAcc[d.dataset.acc]=d.open}));
       bindPresets();bindRoles();
       showQR();
+      on('cpL',ev=>{
+        const btn=ev.currentTarget,url=joinURL();
+        const ok=()=>{const sp=btn.querySelector('span');if(sp)sp.textContent=T('¡Enlace copiado!');btn.classList.add('ok');clearTimeout(btn._t);btn._t=setTimeout(()=>{if(btn.isConnected){if(sp)sp.textContent=T('Copiar enlace de invitación');btn.classList.remove('ok')}},2000)};
+        if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(ok,()=>prompt(T('Copiá este enlace para invitar a la sala:'),url));
+        else prompt(T('Copiá este enlace para invitar a la sala:'),url);
+      });
       const syncRulesMeta=()=>{const el=document.getElementById('rMeta');if(el)el.textContent=rulesMeta()};
       document.getElementById('dr').onchange=ev=>{CFG.docNoRepeat=ev.target.checked;saveCfg();syncRulesMeta()};
       document.getElementById('rv').onchange=ev=>{CFG.reveal=ev.target.checked;saveCfg();syncRulesMeta()};

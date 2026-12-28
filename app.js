@@ -9,23 +9,36 @@ import {LANG,setLang,T,RT,mk,setGender,lines,winText} from "./i18n.js";
 import {AMB} from "./audio.js";
 import {unlockAudio,rptSync,repeatLast,loadV,say} from "./speech.js";
 import {APP,CFG,TEST,SIM,VER,SALA,SHARED_DECK,$,clean,esc,sleep,nap,on,pick,pickI,arr,OLD,sv,ld,forget,ping,until,put,P,ls,alive,winner,ctxOf,exhausted,spList,packNames,nmA,myG,turnLimit,log,pubLog,buzz,hooks} from "./state.js";
-import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,syncDeathsView,presetSummary} from "./ui.js";
+import {ic,phase,langSw,bilSw,genSw,pickGender,genderSheet,staticText,vSay,showDeaths,syncDeathsView,showCue,syncCueView,presetSummary} from "./ui.js";
 import {botTick,clearBots} from "./bots.js";
 import {drawHost} from "./host.js";
 import {drawView} from "./view.js";
 import {drawPlayer} from "./player.js";
 
 /* ---------- Pantalla encendida (Wake Lock) ---------- */
-let wl=null,wlAsk=false;
-const wantAwake=()=>!!APP.code&&(APP.isHost||APP.VIEW||(!!APP.S&&APP.S.phase!=='lobby'&&APP.S.phase!=='end'));
+let wl=null,wlAsk=false,wlOff=false;
+const hasWL=()=>typeof navigator!=='undefined'&&'wakeLock' in navigator;
+const wantAwake=()=>!wlOff&&!!APP.code&&(APP.isHost||APP.VIEW||(!!APP.S&&APP.S.phase!=='lobby'&&APP.S.phase!=='end'));
+function syncAwakeUI(){
+  const b=document.getElementById('wl');if(!b)return;
+  const show=hasWL()&&!!APP.code&&(APP.isHost||APP.VIEW||(!!APP.S&&APP.S.phase!=='lobby'&&APP.S.phase!=='end'));
+  b.hidden=!show;if(!show)return;
+  const on0=!!wl&&!wlOff;
+  b.innerHTML=ic('bulb');b.classList.toggle('wl',true);b.classList.toggle('on',on0);
+  b.setAttribute('aria-pressed',String(on0));
+  b.title=b.ariaLabel=T(on0?'Pantalla siempre encendida':'Pantalla encendida (desactivada)');
+  b.onclick=()=>{wlOff=!wlOff;syncAwake();syncAwakeUI()};
+}
 async function keepAwake(){
-  if(wl||wlAsk||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;
+  if(wl||wlAsk||!hasWL()||document.visibilityState!=='visible'||wlOff)return;
   wlAsk=true;
-  try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}catch(e){}
+  try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;syncAwakeUI()})}catch(e){}
   wlAsk=false;
   if(wl&&!wantAwake())syncAwake();
+  syncAwakeUI();
 }
-function syncAwake(){if(wantAwake())keepAwake();else if(wl){const w=wl;wl=null;w.release().catch(()=>{})}}
+function releaseAwake(){if(wl){const w=wl;wl=null;w.release().catch(()=>{})}syncAwakeUI()}
+function syncAwake(){if(wantAwake())keepAwake();else releaseAwake()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncAwake()});
 document.addEventListener('pointerdown',()=>{if(!wl&&wantAwake())keepAwake()},{passive:true});
 
@@ -231,7 +244,7 @@ function draw(){
     applyViewScale();
     fs.hidden=!document.fullscreenEnabled;
     if(!fs.hidden){syncFsBtn();fs.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})}}
-    syncDeathsView();
+    syncDeathsView();syncCueView();
   }
   if(APP.isHost){
     AMB.setMode(S.phase==='day'?'day':S.phase==='end'?'end':'night');
@@ -241,7 +254,7 @@ function draw(){
     rp.onclick=repeatLast;rptSync();
   }
   APP.VIEW?drawView():APP.isHost?drawHost():drawPlayer();
-  syncAwake();
+  syncAwake();syncAwakeUI();
 }
 
 /* ---------- Lógica del juego (solo corre en la mesa) ---------- */
@@ -303,6 +316,7 @@ async function resumeHost(){
   await sleep(800);
   const u={};
   if(APP.S&&APP.S.dth)u[`rooms/${APP.code}/s/dth`]=null;
+  if(APP.S&&APP.S.cue)u[`rooms/${APP.code}/s/cue`]=null;
   ls().forEach(x=>{
     if(x.shoot||x.shootT){u[`rooms/${APP.code}/players/${x.id}/shoot`]=null;u[`rooms/${APP.code}/players/${x.id}/shootT`]=null}
     if(x.info)u[`rooms/${APP.code}/secret/${x.id}/info`]=null;
@@ -477,7 +491,7 @@ async function night(N){
     if(Object.keys(cu).length)await update(ref(db),cu);
     await put('pack',null);await ck();
     const nl=mk('line',{g:'night',i:pickI(lines().night)});AMB.fx('anochecer');
-    await put('s',{phase:'night',n:N,msg:nl});await say(nl);await nap(1200);
+    await put('s',{phase:'night',n:N,msg:nl});await showCue('night',N);await say(nl);await nap(800);
   }else{
     const m=mk('resume');
     await put('s',{phase:'night',n:N,msg:m});await say(m);await nap(800);
@@ -487,7 +501,7 @@ async function night(N){
     await runStep(N,k,q,frenzy);
     done.add(k);await ck();
   }
-  await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await nap(1200);await say(pick(lines().dawn));
+  await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await showCue('day',N);await say(pick(lines().dawn));
   const re=new RegExp('^'+N+'[a-z]'),cnt={};
   Object.values(APP.SUS).forEach(m=>Object.entries(m||{}).forEach(([k,t])=>{if(re.test(k)&&APP.PL[t])cnt[t]=(cnt[t]||0)+1}));
   APP.susTxt=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,c])=>`${APP.PL[id].name} (${c})`).join(', ');
@@ -660,6 +674,7 @@ function switchLang(l){
 }
 
 async function leave(msg,closed){
+  releaseAwake();
   if(APP.VIEW){try{if(msg)sessionStorage.setItem('aw-msg',msg)}catch(e){}location.href=location.pathname;return}
   const c=APP.code,m=APP.me,h=APP.isHost,ph=APP.S&&APP.S.phase;
   if(!closed&&c){

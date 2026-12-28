@@ -41,7 +41,9 @@ export const IC={
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'
+  bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  bulb:'<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/>'
 };
 export const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
 /* Paleta curada de 12 tonos distintos: mismo color en todos los dispositivos según el nombre (sin depender del rol). */
@@ -213,6 +215,43 @@ export function syncDeathsView(){
     el.classList.remove('on');
     clearTimeout(viewDthT);
     viewDthT=setTimeout(()=>{if(!viewDthAt){el.hidden=true;el.innerHTML=''}},950);
+  }
+}
+
+/* Cortinilla dramática sincronizada (anochecer / amanecer) en la mesa y el proyector. */
+function cueMarkup(kind,n){
+  const isN=kind==='night';
+  return `<div class="trn-b"><span class="trn-i">${ic(isN?'moon':'sun')}</span><p class="trn-k">${T(isN?'Cae la noche':'Amanece')}</p><h1 class="trn-t">${T(isN?'Noche {n}':'Día {n}',{n:n||1})}</h1></div>`;
+}
+export async function showCue(kind,n){
+  const el=document.getElementById('trn');if(!el)return;
+  const red=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(APP.FAST||red){await nap(red?500:180);return}
+  if(APP.isHost)put('s/cue',{at:Date.now(),k:kind,n:n||1}).catch(()=>{});
+  el.className=kind;el.innerHTML=cueMarkup(kind,n);
+  el.hidden=false;void el.offsetWidth;el.classList.add('on');
+  await sleep(1650);
+  if(APP.isHost)put('s/cue',null).catch(()=>{});
+  el.classList.remove('on');await sleep(650);el.hidden=true;el.innerHTML='';el.className='';
+}
+let viewCueAt=0,viewCueT=0,viewCueSafe=0;
+export function syncCueView(){
+  if(!APP.VIEW)return;
+  const el=document.getElementById('trn'),c=APP.S&&APP.S.cue;if(!el)return;
+  if(c&&c.at){
+    clearTimeout(viewCueT);
+    if(c.at!==viewCueAt){
+      viewCueAt=c.at;
+      el.className=c.k||'night';el.innerHTML=cueMarkup(c.k,c.n);
+      el.hidden=false;void el.offsetWidth;el.classList.add('on');
+      clearTimeout(viewCueSafe);
+      viewCueSafe=setTimeout(()=>{if(viewCueAt===c.at){viewCueAt=0;el.classList.remove('on');viewCueT=setTimeout(()=>{if(!viewCueAt){el.hidden=true;el.innerHTML='';el.className=''}},650)}},4500);
+    }
+  }else if(viewCueAt){
+    viewCueAt=0;clearTimeout(viewCueSafe);
+    el.classList.remove('on');
+    clearTimeout(viewCueT);
+    viewCueT=setTimeout(()=>{if(!viewCueAt){el.hidden=true;el.innerHTML='';el.className=''}},650);
   }
 }
 

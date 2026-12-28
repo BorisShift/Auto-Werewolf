@@ -649,7 +649,10 @@ const EN={
   'Roles de este mazo:':'Roles in this deck:','Se guarda con los roles elegidos ahora:':'It will be saved with the roles chosen now:',
   'Reemplazar sus roles por los elegidos ahora':'Replace its roles with the ones chosen now','Elegidos ahora:':'Chosen now:',
   'Eliminar mazo':'Delete deck','Ya hay un mazo con ese nombre.':'There is already a deck with that name.',
-  '¿Eliminar el mazo «{n}»? No se puede deshacer.':'Delete the deck “{n}”? This cannot be undone.'
+  '¿Eliminar el mazo «{n}»? No se puede deshacer.':'Delete the deck “{n}”? This cannot be undone.',
+  'Pantalla siempre encendida':'Keep screen awake','Pantalla encendida (desactivada)':'Keep screen awake (off)',
+  'Cae la noche':'Night falls','Amanece':'Dawn breaks',
+  'Copiar enlace de invitación':'Copy invite link','Copiá este enlace para invitar a la sala:':'Copy this link to invite players:'
 };
 
 /* Para las pruebas (tests/i18n.test.mjs). */
