@@ -704,3 +704,56 @@ test('Flautista: encanta vivos, admite 1 objetivo si solo queda uno y gana cuand
   assert.equal(winner([p('f','flautista'),p('a','aldeano',true,{charmed:true}),p('b','lobo',true,{charmed:false})]),null);
   assert.equal(winner([p('f','flautista'),p('a','aldeano',true,{charmed:true}),p('b','lobo',true,{charmed:true})]),'flautista');
 });
+
+test('nightSteps con safeFirst: omite ataques en la noche 1 y los incluye en la noche 2', ()=>{
+  const present=new Set(['cupido','vidente','lobo','lobo_alfa','bruja','asesino','piromano']);
+  const n1=nightSteps(present,1,{safeFirst:true});
+  assert.ok(n1.includes('cupido')&&n1.includes('vidente')&&n1.includes('piromano'));
+  assert.ok(!n1.includes('lobo')&&!n1.includes('lobo_alfa')&&!n1.includes('bruja')&&!n1.includes('asesino'));
+  const n2=nightSteps(present,2,{safeFirst:true});
+  assert.ok(n2.includes('lobo')&&n2.includes('lobo_alfa')&&n2.includes('bruja')&&n2.includes('asesino'));
+});
+
+test('Lobo alfa: infecta a la víctima en lugar de matarla, y respeta al Doctor', ()=>{
+  assert.ok(actsIn('lobo_alfa','lobo'));
+  assert.ok(validChoice(R.lobo_alfa.night,'bite','la',[p('la','lobo_alfa'),p('v','aldeano')],{},{victim:'v'}));
+  assert.equal(validChoice(R.lobo_alfa.night,'bite','la',[p('la','lobo_alfa'),p('v','aldeano')],{},{victim:null}),false);
+  const r=resolveNight([
+    {type:'kill',t:'v',prio:30,by:'lobo',who:['la']},
+    {type:'bite',t:'v',prio:29,by:'lobo_alfa',who:['la']}
+  ],{la:'lobo_alfa',v:'aldeano'});
+  assert.deepEqual(r.dead,[]);
+  assert.deepEqual(r.converted,['v']);
+  assert.equal(r.roles.v,'lobo');
+  const prot=resolveNight([
+    {type:'protect',t:'v',prio:10,by:'doctor',who:['d']},
+    {type:'bite',t:'v',prio:29,by:'lobo_alfa',who:['la']},
+    {type:'kill',t:'v',prio:30,by:'lobo',who:['la']}
+  ],{la:'lobo_alfa',d:'doctor',v:'aldeano'});
+  assert.deepEqual(prot.converted,[]);
+  assert.deepEqual(prot.dead,[]);
+  assert.equal(prot.roles.v,'aldeano');
+});
+
+test('Pirómano: rocía jugadores, los incendia a todos a la vez y gana con <= 2 vivos', ()=>{
+  const A=[p('pr','piromano'),p('a','aldeano'),p('b','lobo')];
+  assert.equal(validChoice(R.piromano.night,'ignite','pr',A,{doused:[]}),false);
+  assert.ok(validChoice(R.piromano.night,'ignite','pr',A,{doused:['a']}));
+  const r1=resolveNight([{type:'douse',t:'a',prio:22,by:'piromano',who:['pr']}],{pr:'piromano',a:'aldeano',b:'lobo'});
+  assert.deepEqual(r1.doused,['a']);
+  assert.equal(r1.ignited,false);
+  const r2=resolveNight([{type:'ignite',t:['a','b'],prio:33,by:'piromano',who:['pr']}],{pr:'piromano',a:'aldeano',b:'lobo'});
+  assert.equal(r2.ignited,true);
+  assert.deepEqual(r2.dead.map(x=>x.id),['a','b']);
+  assert.equal(winner([p('pr','piromano'),p('a','aldeano')]),'piromano');
+});
+
+test('Verdugo: gana si linchan a su objetivo y se convierte en Curtidor si muere por otra causa', async ()=>{
+  const ps1=[p('vd','verdugo',true,{links:{target:'a'}}),p('a','aldeano'),p('w','lobo'),p('b','aldeano')];
+  const rLynch=await deathChain(ps1,[{id:'a',cause:'lynch'}]);
+  assert.deepEqual(rLynch.converted,[]);
+  const afterLynch=ps1.map(x=>x.id==='a'?{...x,alive:false,lynched:true}:x);
+  assert.equal(winner(afterLynch),'verdugo');
+  const rNight=await deathChain(ps1,[{id:'a',cause:'night'}]);
+  assert.deepEqual(rNight.converted,[{id:'vd',role:'curtidor',type:'target'}]);
+});
