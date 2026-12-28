@@ -565,7 +565,7 @@ const EN={
   'Ocultar roles en juego':'Hide roles in play','Ver roles en juego':'Show roles in play',
   'Cupido te flechó: estás enamorado de <b>{n}</b>.':"Cupid's arrow hit you: you are in love with <b>{n}</b>.",
   'Tu {l} es <b>{n}</b>.':'Your {l} is <b>{n}</b>.','Su rol: <b>{r}</b>.':'Their role: <b>{r}</b>.',
-  'Mi carta':'My card','Tocala para verla. Se oculta sola.':'Tap it to see it. It hides by itself.',
+  'Mi carta':'My card','Tocala para verla. Se oculta sola.':'Tap it to see it. It hides by itself.','Novedad en tu carta':'Update on your card',
   'Tus compañeros: <b>{n}</b>':'Your packmates: <b>{n}</b>','Comparten tu rol: <b>{n}</b>':'They share your role: <b>{n}</b>',
   'Los lobos son: <b>{n}</b>':'The werewolves are: <b>{n}</b>',
   'Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>':'Healing potion: <b>{a}</b> · Poison potion: <b>{b}</b>',

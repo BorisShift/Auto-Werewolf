@@ -127,12 +127,14 @@ body.host .ph.win h1{font-size:46px}body.host .ph.win .msg{font-size:18px;max-wi
 .cardbtn::before{content:'';position:absolute;inset:10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ac) 25%,transparent);pointer-events:none}
 .cardbtn .mk{font:700 30px/1 var(--disp);color:var(--ac);letter-spacing:.04em}
 .cardbtn span{font-weight:650;font-size:17px}.cardbtn small{color:var(--mut);font-size:13px}
+.cardbtn.alert{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac),0 0 28px var(--acsoft);animation:br 3s ease-in-out infinite}
+.cardbtn .cbadge{display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:4px 12px;border-radius:999px;background:var(--ac);color:var(--acfg);font-size:12px;font-weight:700;letter-spacing:.02em}
 .role{margin-top:16px;padding:26px 20px 20px;text-align:center;border-radius:20px;border:1px solid color-mix(in srgb,var(--ac) 45%,transparent);background:var(--pane);box-shadow:var(--shadow)}
 .role .emb{margin:0 auto 12px}.role h2{font:700 26px/1.15 var(--disp);margin:0 0 8px}
 .role>p{color:var(--fg);margin:8px 0}
 .role .info{margin-top:14px;text-align:left;border-top:1px solid var(--line)}
 .role .info p{margin:0;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
-.role .note{margin-top:14px;text-align:left;padding:12px 14px;border-radius:12px;background:var(--acsoft);font-size:14px}
+.role .note{margin-top:14px;text-align:left;padding:12px 14px;border-radius:12px;background:var(--acsoft);border:1px solid color-mix(in srgb,var(--ac) 35%,transparent);font-size:14px}
 .role button{margin-top:10px}.role .btn{margin-top:16px}
 .flip{perspective:1200px;margin-top:16px}
 .flip .inner{display:grid;transform-style:preserve-3d}

@@ -1,0 +1,213 @@
+/* ============================================================
+   Componentes visuales compartidos (mesa, proyector y celulares).
+   ============================================================ */
+import {db,ref,set} from "./firebase.js";
+import {R,encodeDeck,minPlayers} from "./engine.js";
+import {LANG,T,RT,rn,M,Min,otherLang,mk,G,teamName} from "./i18n.js";
+import {AMB} from "./audio.js";
+import {say} from "./speech.js";
+import {downloadChron as dlSummary} from "./summary.js";
+import {APP,SIM,$,esc,sleep,nap,on,arr,ls,nm,shownName,emb,spOf,myG,ping,hooks} from "./state.js";
+
+/* Íconos de línea (SVG, heredan el color del texto). */
+export const IC={
+  moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  users:'<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/>',
+  vol:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  mute:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 5M21 9l-5 5"/>',
+  exit:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.9M6.6 6.6A16.6 16.6 0 0 0 2.5 12S6 19 12 19a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  cards:'<rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V7"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  repeat:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/>',
+  pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play:'<polygon points="6,4 20,12 6,20"/>'
+};
+export const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
+export const av=n=>`<span class="av">${esc((n||'?').trim().charAt(0).toUpperCase())}</span>`;
+export const phase=(k,t,sub='',o={})=>`<div class="ph${o.cls?' '+o.cls:''}"><span class="phi${o.br?' br':''}">${ic(k)}</span><h1>${t}</h1>${sub}</div>`;
+export const chip=(t,c='')=>`<span class="chip ${c}">${av(t)}${esc(t)}</span>`;
+export const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
+export const langSw=(cls='')=>`<div class="lang ${cls}" role="group" aria-label="Idioma / Language">${[['es','Español'],['en','English']].map(([k,l])=>`<button type="button" data-lang="${k}" aria-pressed="${LANG===k}">${l}</button>`).join('')}</div>`;
+export const bilSw=()=>`<label class="bil"><input type="checkbox" data-bil${APP.BIL?' checked':''}><span>${T('Mostrar debajo la traducción al {l}',{l:T(otherLang()==='en'?'inglés':'español')})}</span></label>`;
+export const genSw=(lbl=true)=>`<div class="gsw">${lbl?`<span>${T('El narrador me nombra como')}</span>`:''}<div class="lang l sm" role="group" aria-label="${T('El narrador me nombra como')}">${[['m','Jugador'],['f','Jugadora']].map(([k,l])=>`<button type="button" data-g="${k}" aria-pressed="${myG()===k}">${T(l)}</button>`).join('')}</div><button type="button" class="more" data-gq>${T('¿Qué cambia?')}</button></div>`;
+export const msgP=(x,c='')=>{const a=M(x);if(!a)return '';return `<p class="msg${c}">${esc(a)}</p>${APP.BIL?`<p class="msg tr${c}" lang="${otherLang()}">${esc(Min(x,otherLang()))}</p>`:''}`};
+export const trS=x=>APP.BIL&&x?`<span class="trs" lang="${otherLang()}">${esc(Min(x,otherLang()))}</span>`:'';
+export const staticText=()=>{const o=document.getElementById('off');if(o)o.innerHTML=`<span>${T('Sin conexión.')}</span> ${T('Reconectando… No cierres la app.')}`};
+
+export function pickGender(k){
+  const g=myG()===k?'':k;APP.GEN=g;try{localStorage.setItem('aw-trato',g)}catch(e){}
+  document.querySelectorAll('button[data-g]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g===g)));
+  if(APP.code&&!APP.isHost&&APP.PL[APP.me]&&APP.S?.phase==='lobby')set(ref(db,`rooms/${APP.code}/players/${APP.me}/g`),g||null).catch(()=>{});
+}
+export function genderSheet(){
+  const el=document.getElementById('sheet');
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="gqT"><h2 id="gqT">${T('Jugador o jugadora')}</h2>
+    <p class="lead">${T('Elegí si querés que el narrador y la app te traten como jugador o como jugadora durante la partida.')}</p>
+    <ul><li>${T('En español cambia la terminación de algunas palabras y el nombre del rol: «Luján fue eliminada», «Fuiste eliminada», «Estás enamorada de…», «Luján era Cazadora».')}</li>
+    <li>${T('En inglés cambia el pronombre: «She was the Hunter. She has 30 seconds to choose…» en lugar de «They were…».')}</li>
+    <li>${T('Si no elegís ninguno, en español se usa la forma masculina y en inglés, «they».')}</li></ul>
+    <p class="sub">${T('Solo cambia cómo se narra: no afecta tu rol ni el juego. Lo podés cambiar en la sala de espera, antes de que empiece la partida.')}</p>
+    <button class="btn" id="shx">${T('Entendido')}</button></div>`;
+  el.hidden=false;
+  const kd=e=>{if(e.key==='Escape')close()};
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  document.addEventListener('keydown',kd);el.onclick=e=>{if(e.target===el)close()};
+  on('shx',close);document.getElementById('shx').focus();
+}
+
+export const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(APP.REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T(G('eliminado','eliminada',x.g||''))}</span>`}</span><b>${r?`${emb(APP.REV[x.id],'sm')} ${esc(rn(APP.REV[x.id],x.g))}`:'…'}</b></div>`}).join('')}</div>`;
+export const endMsg=()=>APP.S.msg?msgP(APP.S.msg,' c'):'';
+
+export function openCard(v){
+  APP.card=v;APP.cardAt=Date.now();clearTimeout(APP.cardT);
+  if(v)APP.cardT=setTimeout(()=>{if(!APP.dayPick)openCard(false)},8000);
+  setTimeout(()=>hooks.draw(),750);hooks.draw();
+}
+
+export function voteNames(yes,no){
+  const col=(t,l,c)=>`<div><h3>${t} (${l.length})</h3><div class="chips">${l.length?l.map(n=>`<span class="chip np${c}">${esc(n)}</span>`).join(''):`<span class="sub">${T('Nadie')}</span>`}</div></div>`;
+  return `<div class="vn">${col(T('A favor'),yes,'')}${col(T('En contra'),no,' off')}</div>`;
+}
+export function voteBars(){
+  const r=APP.S.res;if(!r)return '';
+  if(r.at!==APP.resAnim){APP.resAnim=r.at;APP.resSeen=Date.now();setTimeout(()=>hooks.draw(),1300)}
+  const tot=Math.max(1,r.yes+r.no+r.miss),an=Date.now()-APP.resSeen<1200;
+  const row=(l,v,c)=>`<span>${l}</span><div class="bar ${c}"><i style="width:${100*v/tot}%"></i></div><b>${v}</b>`;
+  return `<div class="card"><p class="eyebrow">${T('Resultado de la votación')}</p><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${T(r.out?G('{n} fue eliminado','{n} fue eliminada',r.g||''):'{n} se salva',{n:esc(r.t)})}</p></div>`;
+}
+export function liveVotes(){
+  if(!APP.CFGR.openVote||!APP.VOTE||APP.VOTE.status!=='voting')return '';
+  const vs=APP.VOTE.votes||{},by=v=>Object.keys(vs).filter(id=>vs[id]===v&&APP.PL[id]).map(id=>APP.PL[id].name);
+  return voteNames(by(1),by(0));
+}
+export const pauseBanner=()=>APP.S&&APP.S.paused?`<div class="card c" style="padding:12px 16px"><span class="tag">${T('Partida en pausa')}</span><p class="sub" style="margin:6px 0 0">${T('La mesa pausó la partida.')}</p></div>`:'';
+export function turnBar(){
+  const S=APP.S;if(!S)return '';
+  if(S.paused)return pauseBanner();
+  if(!S.tl||!S.key)return '';
+  const t0=APP.stepSeen[S.key]||(APP.stepSeen[S.key]=Date.now()),rem=Math.max(0,S.tl-(Date.now()-t0)/1000);
+  return `<div class="bar tb"><i style="width:${Math.round(100*rem/S.tl)}%;animation:drain ${rem.toFixed(1)}s linear forwards"></i></div>`;
+}
+export function deckView(){
+  const d=APP.CFGR.deck;if(!d)return '';
+  return `<div class="card"><div class="ch"><h2>${T('Roles en juego')}</h2></div>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${esc(rn(k))}${c>1?` ×${c}`:''}</b><p class="sub">${esc(RT(k).desc)} <button class="more" data-info="${k}">${T('Ver reglas')}</button></p></div></div>`).join('')}</div>`;
+}
+export const deckMini=()=>APP.CFGR.deck?`<div class="card"><p class="eyebrow">${T('Roles en juego')}</p><div class="deckmini">${Object.entries(APP.CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${emb(k,'sm')} ${esc(rn(k))}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
+export function fallen(){
+  const D=ls().filter(x=>!x.alive);if(!D.length)return '';
+  return `<div class="card"><div class="ch"><h2>${T('Eliminados')}</h2><span class="badge">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
+}
+export function readyCard(){
+  const L=ls(),pend=L.filter(x=>!x.ready),r=L.length-pend.length,n=L.length;
+  return `<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div>${pend.length?`<p class="eyebrow" style="margin:14px 0 8px">${T('Faltan confirmar')}</p><div class="chips">${pend.map(x=>chip(x.name,x.online===false?'off':'')).join('')}</div>`:''}</div>`;
+}
+export function pubView(){
+  const L=arr(APP.S&&APP.S.pub);if(!L.length)return '';
+  const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
+  return `<div class="card chron"><details><summary>${T('Historial de la partida')} <span class="badge" style="margin-left:6px">${L.length}</span></summary>${g.map(x=>`<p class="eyebrow" style="margin:12px 0 4px">${esc(M(x.h))}</p><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul>`).join('')}</details></div>`;
+}
+export function chronView(){
+  const L=arr(APP.CHRON);if(!L.length)return '';
+  const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
+  return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+}
+export const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role,x.g))}`:'—'}</b></div>`).join('')}</div>`:'';
+
+export const vSay=()=>APP.VOTE?(APP.VOTE.status==='second'?mk('vcall',{o:APP.PL[APP.VOTE.opener]?.name||'?',t:APP.PL[APP.VOTE.target]?.name||'?'}):mk('vopen',{t:APP.PL[APP.VOTE.target]?.name||'?'})):null;
+export const timeUp=()=>APP.S.until&&!APP.S.paused&&Date.now()>=APP.S.until&&!APP.VOTE?msgP(mk('dtime'),' sm'):'';
+export function fmtClock(r){const s=Math.ceil(r/1000);return r?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:T('¡Tiempo!')}
+export function tickTimer(){
+  const S=APP.S;if(!S||S.phase!=='day')return;
+  const ve=document.getElementById('vtmr');
+  if(ve&&(S.vuntil||S.vrem!=null)){
+    const vr=S.paused?(S.vrem||0):Math.max(0,(S.vuntil||0)-Date.now());
+    ve.textContent=S.paused?`${T('En pausa')} (${Math.ceil(vr/1000)} s)`:T('Quedan {s} s',{s:Math.ceil(vr/1000)});
+    if(APP.isHost&&!S.paused&&S.vuntil&&!vr&&APP.VOTE&&APP.VOTE.status==='voting'&&!APP.closeV){APP.closeV=true;ping()}
+  }
+  if(!(APP.isHost||APP.VIEW)||(!S.until&&S.rem==null))return;
+  const el=document.getElementById('tmr');
+  if(S.paused){
+    if(el){el.textContent=fmtClock(S.rem||0);el.parentElement.classList.remove('low')}
+    return;
+  }
+  if(!S.until)return;
+  const r=Math.max(0,S.until-Date.now());
+  if(el){el.textContent=fmtClock(r);el.parentElement.classList.toggle('low',r<30000)}
+  if(!r&&APP.timerDrawn!==S.until){APP.timerDrawn=S.until;hooks.draw()}
+  if(!APP.isHost)return;
+  if(r>0&&r<=30000&&APP.tickSaid!==S.until){APP.tickSaid=S.until;AMB.fx('reloj')}
+  if(!r&&APP.timerSaid!==S.until&&!APP.VOTE){APP.timerSaid=S.until;say(mk('dtime'))}
+}
+setInterval(tickTimer,500);
+
+export async function showDeaths(list,speech,more=false){
+  const el=document.getElementById('dth');
+  el.innerHTML=`<div><p class="dt-k">${T(more?(list.length>1?'Además cayeron':'Además cayó'):(list.length>1?'Esta noche cayeron':'Esta noche cayó'))}</p>${list.map((d,i)=>{const s=M(d.text);let c=s.startsWith(d.name)?s.slice(d.name.length).trim():s;c=c.charAt(0).toUpperCase()+c.slice(1);return `<h1 class="dt-n" style="animation-delay:${i*1.4}s">${esc(d.name)}</h1><p class="dt-c" style="animation-delay:${i*1.4+.6}s">${esc(c)}</p>`}).join('')}</div>`;
+  el.hidden=false;void el.offsetWidth;el.classList.add('on');AMB.fx('muerte');
+  await nap(500);await say(speech);await nap(1000);
+  el.classList.remove('on');await sleep(APP.FAST?200:950);el.hidden=true;el.innerHTML='';
+}
+
+export function openRole(k){
+  const r=RT(k),el=document.getElementById('sheet');if(!r)return;
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <div class="shh">${emb(k,'lg')}<div><h2 id="shT">${esc(r.n)}</h2><span class="tag">${T('Bando: {t}',{t:teamName(r.team)})}</span></div></div>
+    <p class="lead">${esc(r.desc)}</p>
+    <h3>${T('Cómo juega')}</h3><p>${esc(r.how||r.desc)}</p>
+    ${r.cases&&r.cases.length?`<h3>${T('Casos especiales')}</h3><ul>${r.cases.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+    <button class="btn" id="shx">${T('Entendido')}</button></div>`;
+  el.hidden=false;
+  const kd=e=>{if(e.key==='Escape')close()};
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  document.addEventListener('keydown',kd);
+  el.onclick=e=>{if(e.target===el)close()};
+  on('shx',close);document.getElementById('shx').focus();
+}
+
+export function renameSheet(){
+  const el=document.getElementById('sheet'),cur=APP.PL[APP.me]?.name||'';
+  el.innerHTML=`<div class="pane" role="dialog" aria-modal="true" aria-labelledby="rnT"><h2 id="rnT">${T('Cambiar mi nombre')}</h2><p class="sub">${T('Así te van a ver la mesa y los demás jugadores.')}</p>
+    <label class="fl" for="rnI">${T('Nuevo nombre')}</label><input id="rnI" maxlength="16" autocomplete="nickname" value="${esc(cur)}"><div class="err" id="rnE"></div>
+    <button class="btn" id="rnS">${T('Guardar')}</button><button class="btn alt" id="rnX">${T('Cancelar')}</button></div>`;
+  el.hidden=false;
+  const close=()=>{el.hidden=true;el.innerHTML='';document.removeEventListener('keydown',kd)};
+  const kd=e=>{if(e.key==='Escape')close();if(e.key==='Enter')save()};
+  const save=async()=>{
+    const n=document.getElementById('rnI').value.trim(),er=document.getElementById('rnE');
+    if(!n)return er.textContent=T('Escribí un nombre.');
+    if(n===cur)return close();
+    if(APP.S?.phase!=='lobby')return er.textContent=T('La partida ya empezó: el nombre se puede cambiar solo en la sala de espera.');
+    if(ls().some(x=>x.id!==APP.me&&x.name.toLowerCase()===n.toLowerCase()))return er.textContent=T('Ese nombre ya está en la sala. Elegí otro.');
+    try{await set(ref(db,`rooms/${APP.code}/players/${APP.me}/name`),n);close()}catch(e){er.textContent=T('No se pudo guardar. Revisá tu conexión.')}
+  };
+  document.addEventListener('keydown',kd);el.onclick=e=>{if(e.target===el)close()};
+  on('rnS',save);on('rnX',close);const i=document.getElementById('rnI');i.focus();i.select();
+}
+export const bindInfo=root=>(root||$).querySelectorAll('[data-info]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();openRole(b.dataset.info)});
+
+/* QR y URLs compartibles. */
+let qrLib=null;
+const loadQR=()=>qrLib||(qrLib=new Promise((res,rej)=>{
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+  s.onload=()=>window.qrcode?res(window.qrcode):rej();s.onerror=()=>{qrLib=null;rej()};document.head.appendChild(s);
+}));
+export const viewURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('ver',APP.code);return u.toString()};
+export const joinURL=()=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('sala',APP.code);return u.toString()};
+export const deckURL=(w,r,name='')=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('mazo',encodeDeck(w,r,name));return u.toString()};
+export function showQR(){
+  loadQR().then(qrcode=>{
+    const el=document.getElementById('qr');if(!el||!APP.code)return;
+    const g=qrcode(0,'M');g.addData(joinURL());g.make();
+    el.innerHTML=g.createSvgTag({cellSize:4,margin:0,scalable:true});
+  }).catch(()=>{});
+}
+
+export const presetSummary=p=>[T(p.wolves===1?'1 lobo':'{n} lobos',{n:p.wolves}),Object.entries(p.roles).map(([k,c])=>rn(k)+(c>1?` ×${c}`:'')).join(', '),T('desde {n} jugadores',{n:minPlayers(p.wolves,spOf(p.roles))})].filter(Boolean).join(' · ');
+export const downloadChron=()=>dlSummary({code:APP.code,players:ls(),reveal:APP.REV,winner:APP.S.winner,chron:APP.CHRON});
+export const dlBtn=()=>`<button class="btn alt" id="dl">${ic('download')}${T('Descargar resumen')}</button>`;
