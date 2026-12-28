@@ -60,6 +60,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const FEM_ES={
   tonto:[['quedás revelado','quedás revelada'],['Quedás revelado','Quedás revelada']],
   asesino:[['Jugás solo','Jugás sola'],['quedás último','quedás última'],['(o solo)','(o sola)']],
+  flautista:[['Jugás solo','Jugás sola']],
   curtidor:[['Estás harto','Estás harta']],
   mason:[['jugás solo','jugás sola']]
 };
@@ -77,7 +78,7 @@ export function RT(k){
    Los llamados del narrador y la lista de roles usan el nombre de siempre. */
 const FEM_N={nino:'Niña traviesa',lobo:'Loba',doctor:'Doctora',cazador:'Cazadora',humano:'Humana maldita',alcalde:'Alcaldesa',
   tonto:'Tonta del pueblo',anciano:'Anciana',esbirro:'Esbirra',lobo_vidente:'Loba vidente',asesino:'Asesina en serie',curtidor:'Curtidora',aldeano:'Aldeana',
-  mason:'Masona',tabernero:'Tabernera',silenciador:'Silenciadora',nino_salvaje:'Niña salvaje'};
+  mason:'Masona',tabernero:'Tabernera',silenciador:'Silenciadora',nino_salvaje:'Niña salvaje',lobo_cachorro:'Loba cachorra'};
 /* Y al revés: un rol que solo tiene nombre femenino, con g='m', va en masculino ("Beto era Brujo"). */
 const MASC_N={bruja:'Brujo'};
 export const rn=(k,g)=>(LANG==='es'&&(g==='f'&&FEM_N[k]||g==='m'&&MASC_N[k]))||RT(k)?.n||k;
@@ -200,6 +201,9 @@ const MSG={
     resnote:()=>'Esta noche te atacaron, pero resististe.',
     silenced:p=>`${p.n} perdió su voto para hoy.`,
     silnote:()=>'Esta noche te silenciaron: hoy no podés votar.',
+    frenzy:()=>'La muerte del Lobo cachorro enfurece a la manada: la próxima noche atacarán a dos víctimas.',
+    charmed:p=>`${andJoin(p.t)} quedaron bajo el hechizo del Flautista.`,
+    charmnote:()=>'La música del Flautista te encantó.',
     shotlog:p=>`${p.n} disparó a ${p.t}.`,
     noshot:p=>`${p.n} no llegó a disparar.`,
     votelog:p=>`Votación contra ${p.t}: a favor ${p.y||0}, en contra ${p.no||0}${p.m?`, sin votar ${p.m}`:''}.${p.out?'':' Se salvó.'}`,
@@ -263,6 +267,9 @@ const MSG={
     resnote:()=>'You were attacked tonight, but you resisted.',
     silenced:p=>`${p.n} lost ${pr(p.g).p} vote for today.`,
     silnote:()=>'You were silenced tonight: you cannot vote today.',
+    frenzy:()=>'The Wolf Cub’s death enrages the pack: next night they will attack two victims.',
+    charmed:p=>`${andJoin(p.t)} fell under the Pied Piper’s spell.`,
+    charmnote:()=>'The Pied Piper’s music has charmed you.',
     shotlog:p=>`${p.n} shot ${p.t}.`,
     noshot:p=>`${p.n} did not shoot in time.`,
     votelog:p=>`Vote against ${p.t}: ${p.y||0} for, ${p.no||0} against${p.m?`, ${p.m} did not vote`:''}.${p.out?'':` ${cap(pr(p.g).s)} ${pr(p.g).was} spared.`}`,
@@ -417,6 +424,10 @@ const ROLES_EN={
     how:'You play for the werewolves and you know who they are. Every night you choose a player to lose their vote during the next day.',
     cases:['The silenced player gets a private message at dawn and cannot vote during that day (they get their vote back at nightfall).','You cannot silence the same person two nights in a row.','You are not part of the pack: you do not attack with the werewolves, holy water does not kill you, and if all the werewolves die the village still wins.'],
     night:{call:'Silencer',ask:'Choose who will lose their vote tomorrow.',lines:['A finger rests on lips in the dark.','Someone will lose their voice at dawn.'],chron:t=>`The Silencer took away ${t}'s vote.`}},
+  lobo_cachorro:{n:'Wolf Cub',abbr:'Wb',art:'a',
+    desc:'You attack with the pack. If you die, the next night the werewolves devour two victims.',
+    how:'You are one more werewolf: you attack with the pack every night. If you die, the next night the werewolves attack two victims.',
+    cases:['Your death enrages the pack no matter how you die (vote, holy water, shot, love or night attack).','The night after your death, the werewolves choose two different players (if only one valid target remains, they choose one).','Holy water kills you and the Seer sees you as the Wolf Cub.']},
   asesino:{n:'Serial Killer',abbr:'SK',
     desc:'You play alone. Every night you kill someone, and you win if you are the last one standing (or with only one rival). Werewolves cannot kill you.',
     how:'You play alone. Every night you choose a victim.',
@@ -424,6 +435,13 @@ const ROLES_EN={
     win:{text:'The serial killer wins.'},
     night:{call:'Serial Killer',ask:'Choose your victim.',lines:['A knife shines under the moon.','Someone walks alone through the village, and not for a stroll.'],
       killText:n=>`${n} was murdered.`,chron:t=>`The Serial Killer chose ${t}.`}},
+  flautista:{n:'Pied Piper',abbr:'PP',
+    desc:'You play alone. Every night you charm two players, and you win when every other living player is charmed.',
+    how:'You play alone. Every night you charm up to two living players with your music. You win when all other living players are charmed.',
+    cases:['If only one uncharmed living player remains, you choose just that one.','Charmed players get a private message at dawn, but do not know who the Pied Piper is.','You are not immune to werewolves or other attacks, and while you live neither the village nor the werewolves can win.','If the Tavern Keeper blocks you that night, you charm nobody.'],
+    win:{text:'The pied piper wins: the whole village dances to their tune.'},
+    night:{call:'Pied Piper',ask:'Choose two players to charm.',lines:['A hypnotic melody floats between the houses.','The sound of a flute drifts through the night.'],
+      chron:t=>`The Pied Piper charmed ${t}.`}},
   curtidor:{n:'Tanner',abbr:'Tn',
     desc:'You are tired of village life: you win only if you are voted out. If that happens, the game ends and everyone else loses.',
     how:'You play your own game: you win only if the village votes you out.',
@@ -582,6 +600,10 @@ const EN={
   'Mi carta':'My card','Tocala para verla. Se oculta sola.':'Tap it to see it. It hides by itself.','Novedad en tu carta':'Update on your card',
   'Tus compañeros: <b>{n}</b>':'Your packmates: <b>{n}</b>','Comparten tu rol: <b>{n}</b>':'They share your role: <b>{n}</b>',
   'Los lobos son: <b>{n}</b>':'The werewolves are: <b>{n}</b>',
+  'Encantados: <b>{n}</b>':'Charmed: <b>{n}</b>',
+  'Estás encantado por el Flautista.':'You are charmed by the Pied Piper.',
+  'Estás encantada por el Flautista.':'You are charmed by the Pied Piper.',
+  'Esta noche atacan a <b>dos víctimas</b> por la muerte del Lobo cachorro.':'Tonight you attack <b>two victims</b> for the Wolf Cub’s death.',
   'Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>':'Healing potion: <b>{a}</b> · Poison potion: <b>{b}</b>',
   'usada':'used','disponible':'available','Tu rol':'Your role','Ocultar carta':'Hide card',
   'Hola, {n}':'Hi, {n}','Ya estás en la sala. La partida empieza cuando la mesa la inicie.':'You are in the room. The game starts when the host starts it.',
@@ -615,7 +637,8 @@ const EN={
   'Calculado para los {n} jugadores de la sala.':'Calculated for the {n} players in the room.',
   'Es una estimación: sirve de guía, no es exacta.':'It is an estimate: use it as a guide, not as an exact measure.',
   /* Mazos guardados */
-  'Mazos guardados':'Saved decks','Clásico':'Classic','Intermedio':'Intermediate','Caos':'Chaos',
+  'Mazos guardados':'Saved decks','Clásico':'Classic','Intermedio':'Intermediate','Avanzado':'Advanced','Caos':'Chaos',
+  'Exportar mazos':'Export decks','Importar mazos':'Import decks','Se importaron {n} mazos.':'Imported {n} decks.','Se importó 1 mazo.':'Imported 1 deck.','No se encontraron mazos nuevos en el archivo.':'No new decks found in the file.','El archivo no contiene una lista de mazos válida.':'The file does not contain a valid deck list.',
   '1 lobo':'1 werewolf','{n} lobos':'{n} werewolves','desde {n} jugadores':'{n}+ players',
   'Usar':'Use','En uso':'In use','Editar':'Edit','Editar {n}':'Edit {n}','Compartir':'Share','Compartir {n}':'Share {n}','¡Enlace copiado!':'Link copied!','Copiar enlace del mazo actual':'Copy link for current deck','Copiá este enlace para compartir el mazo:':'Copy this link to share the deck:','Mazo cargado desde el enlace':'Deck loaded from link','Mazo cargado desde el enlace: «{n}»':'Deck loaded from link: “{n}”','Todavía no hay mazos guardados.':'There are no saved decks yet.',
   'Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.':'Load a deck with one tap: it changes the werewolves and the roles, not the rules. Decks are saved on this device.',

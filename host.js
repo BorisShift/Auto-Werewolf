@@ -75,8 +75,43 @@ const savePresets=()=>{try{localStorage.setItem(PKEY,JSON.stringify(PRESETS))}ca
 const seedPresets=()=>[
   {id:'p1',name:T('Clásico'),wolves:2,roles:{vidente:1,doctor:1}},
   {id:'p2',name:T('Intermedio'),wolves:2,roles:{esbirro:1,vidente:1,doctor:1,cazador:1,bruja:1,cupido:1}},
-  {id:'p3',name:T('Caos'),wolves:2,roles:{esbirro:1,asesino:1,curtidor:1,perro:1,doble:1,vidente:1,doctor:1,bruja:1,cazador:1,guardaespaldas:1,aprendiz:1}}];
+  {id:'p4',name:T('Avanzado'),wolves:1,roles:{lobo_cachorro:1,silenciador:1,nino_salvaje:1,mason:2,tabernero:1,vidente:1,doctor:1,cazador:1}},
+  {id:'p3',name:T('Caos'),wolves:2,roles:{esbirro:1,asesino:1,flautista:1,curtidor:1,perro:1,doble:1,vidente:1,doctor:1,bruja:1,cazador:1,guardaespaldas:1,aprendiz:1}}];
 const deckKey=(w,r)=>w+'|'+Object.keys(r||{}).filter(k=>r[k]>0).sort().map(k=>k+':'+r[k]).join(',');
+let mzMsg='';
+
+function exportPresets(){
+  const d=new Date(),ymd=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const data={version:1,presets:PRESETS.map(p=>({name:p.name,wolves:p.wolves,roles:cleanRoles(p.roles)}))};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=`auto-werewolf-mazos-${ymd}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function importPresets(file){
+  if(!file)return;
+  const fr=new FileReader();
+  fr.onload=()=>{
+    try{
+      const raw=JSON.parse(String(fr.result||''));
+      const list=Array.isArray(raw)?raw:Array.isArray(raw?.presets)?raw.presets:null;
+      if(!list)throw new Error('invalid');
+      const existing=new Set(PRESETS.map(p=>p.name.toLowerCase()));
+      let added=0;
+      for(const x of list){
+        if(!x||typeof x.name!=='string'||!x.name.trim())continue;
+        const name=x.name.trim().slice(0,30);
+        if(existing.has(name.toLowerCase()))continue;
+        existing.add(name.toLowerCase());
+        PRESETS.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,wolves:okInt(x.wolves,1,20)?x.wolves:1,roles:cleanRoles(x.roles)});
+        added++;
+      }
+      if(added){savePresets();mzMsg=T(added===1?'Se importó 1 mazo.':'Se importaron {n} mazos.',{n:added})}
+      else mzMsg=T('No se encontraron mazos nuevos en el archivo.');
+    }catch(e){mzMsg=T('El archivo no contiene una lista de mazos válida.')}
+    refreshPresets();
+  };
+  fr.readAsText(file);
+}
 
 function shareDeck(w,r,name,btn){
   const url=deckURL(w,r,name),prev=btn?btn.textContent:'';
@@ -85,27 +120,44 @@ function shareDeck(w,r,name,btn){
   else prompt(T('Copiá este enlace para compartir el mazo:'),url);
 }
 function presetsCard(){
-  if(!PRESETS){PRESETS=seedPresets();savePresets()}
+  if(!PRESETS){PRESETS=seedPresets();savePresets();try{localStorage.setItem('aw-seed-p4','1')}catch(e){}}
+  else{
+    try{
+      if(!localStorage.getItem('aw-seed-p4')){
+        localStorage.setItem('aw-seed-p4','1');
+        const adv=seedPresets().find(x=>x.id==='p4');
+        if(adv&&!PRESETS.some(x=>x.id==='p4'||x.name.toLowerCase()===adv.name.toLowerCase())){PRESETS.splice(Math.min(2,PRESETS.length),0,adv);savePresets()}
+      }
+    }catch(e){}
+  }
   const now=deckKey(CFG.wolves,CFG.roles),cur=PRESETS.find(p=>p.id===curPreset),mod=cur&&deckKey(cur.wolves,cur.roles)!==now;
   const rows=PRESETS.map(p=>{const used=deckKey(p.wolves,p.roles)===now;return `<div class="mzr${used?' on':''}"><div class="rb"><b>${esc(p.name)}</b><p>${esc(presetSummary(p))}</p></div><div class="mzb"><button class="tog" data-mu="${p.id}" aria-pressed="${used}">${T(used?'En uso':'Usar')}</button><div><button class="more" data-me="${p.id}" aria-label="${T('Editar {n}',{n:esc(p.name)})}">${T('Editar')}</button> · <button class="more" data-msh="${p.id}" aria-label="${T('Compartir {n}',{n:esc(p.name)})}">${T('Compartir')}</button></div></div></div>`}).join('')||`<p class="sub">${T('Todavía no hay mazos guardados.')}</p>`;
   return `<h2>${T('Mazos guardados')}</h2><p class="sub">${T('Cargá un mazo con un toque: cambia los lobos y los roles, no las reglas. Se guardan en este dispositivo.')}</p><div class="mzl">${rows}</div>
     ${mod?`<p class="sub mzm">${T('Cambiaste los roles de «{n}».',{n:esc(cur.name)})}</p><div class="mzact"><button class="btn" data-ms="upd">${T('Guardar los cambios')}</button><button class="btn alt" data-ms="new">${T('Guardar como mazo nuevo')}</button></div>`
       :`<button class="btn alt" data-ms="new">${T('Guardar los roles elegidos como mazo')}</button>`}
-    <button class="btn alt" data-msh="cur">${T('Copiar enlace del mazo actual')}</button>`;
+    <button class="btn alt" data-msh="cur">${T('Copiar enlace del mazo actual')}</button>
+    <div class="mzact"><button class="btn alt" data-mx="exp">${T('Exportar mazos')}</button><button class="btn alt" data-mx="imp">${T('Importar mazos')}</button></div>
+    <input type="file" id="mzF" accept=".json,application/json" hidden>
+    ${mzMsg?`<p class="sub" style="margin-top:8px">${esc(mzMsg)}</p>`:''}`;
 }
 function refreshPresets(){const el=document.getElementById('mz');if(!el)return;const h=presetsCard();if(el._h!==h){el._h=h;el.innerHTML=h}}
 function bindPresets(){
   const el=document.getElementById('mz');if(!el)return;
   el.addEventListener('click',ev=>{
-    const u=ev.target.closest('[data-mu]'),e=ev.target.closest('[data-me]'),s=ev.target.closest('[data-ms]'),sh=ev.target.closest('[data-msh]');
+    const u=ev.target.closest('[data-mu]'),e=ev.target.closest('[data-me]'),s=ev.target.closest('[data-ms]'),sh=ev.target.closest('[data-msh]'),mx=ev.target.closest('[data-mx]');
     if(u){const p=PRESETS.find(x=>x.id===u.dataset.mu);if(!p)return;CFG.wolves=p.wolves;CFG.roles={...p.roles};curPreset=p.id;refreshRoles()}
     else if(e)presetSheet(e.dataset.me);
     else if(sh){
       if(sh.dataset.msh==='cur'){const cur=PRESETS.find(x=>x.id===curPreset&&deckKey(x.wolves,x.roles)===deckKey(CFG.wolves,CFG.roles));shareDeck(CFG.wolves,CFG.roles,cur?cur.name:'',sh)}
       else{const p=PRESETS.find(x=>x.id===sh.dataset.msh);if(p)shareDeck(p.wolves,p.roles,p.name,sh)}
     }
+    else if(mx){
+      if(mx.dataset.mx==='exp')exportPresets();
+      else{const f=el.querySelector('#mzF');if(f){f.value='';f.click()}}
+    }
     else if(s){if(s.dataset.ms==='upd'){const p=PRESETS.find(x=>x.id===curPreset);if(p){p.wolves=CFG.wolves;p.roles={...cleanRoles(CFG.roles)};savePresets();refreshPresets()}}else presetSheet(null)}
   });
+  el.addEventListener('change',ev=>{if(ev.target.id==='mzF')importPresets(ev.target.files&&ev.target.files[0])});
   refreshPresets();
 }
 function presetSheet(id){

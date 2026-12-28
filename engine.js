@@ -36,7 +36,7 @@
    night                acción nocturna:
      order               orden de llamada.  step: turno de otro rol al que se suma (por defecto, el suyo).
      prio                orden de resolución al amanecer (menor primero).
-     effect              al amanecer: 'kill' | 'protect' | 'guard' | 'block' | 'swap' | 'silence'.
+     effect              al amanecer: 'kill' | 'protect' | 'guard' | 'block' | 'swap' | 'silence' | 'charm'.
                          en el momento: 'inspect' (investigar) | 'compare' (¿mismo bando?) | 'link' (vínculo) |
                          'choose' (elegir entre options) | 'copy' (copiar el rol de alguien) | 'witch' (pociones de la Bruja).
      options             para 'choose': [{id, label, role}]; elegir la opción convierte al jugador en ese rol.
@@ -205,6 +205,11 @@ export const R={
     night:{order:4.5,prio:15,effect:'silence',call:'Silenciador',ask:'Elegí a quién dejar sin voto mañana.',
       lines:['Un dedo se apoya sobre los labios en la oscuridad.','Alguien perderá su voz al amanecer.'],
       targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.last&&x.id===c.last)),chron:t=>`🤫 El Silenciador dejó sin voto a ${t}.`}},
+  lobo_cachorro:{n:'Lobo cachorro',
+    abbr:"LC",how:"Sos un lobo más: atacás con la manada cada noche. Si morís, la noche siguiente los lobos atacan a dos víctimas.",
+    cases:["Tu muerte enfurece a la manada por cualquier causa (votación, agua bendita, disparo, amor o ataque nocturno).", "La noche siguiente a tu muerte, los lobos eligen a dos jugadores distintos (si solo queda un objetivo posible, eligen uno).", "El agua bendita te mata y la Vidente te ve como Lobo cachorro."],
+   team:'lobos',w:-8,pack:true,joins:['lobo'],onDeath:{action:'frenzy'},
+    desc:'Atacás con la manada. Si morís, la noche siguiente los lobos devoran a dos víctimas.'},
   /* ----- Solitarios y bandos propios ----- */
   asesino:{n:'Asesino en serie',
     abbr:"AS",how:"Jugás solo. Cada noche elegís a una víctima.",
@@ -216,6 +221,15 @@ export const R={
       lines:['Un cuchillo brilla bajo la luna.','Alguien camina solo por el pueblo, y no está de paseo.'],
       killText:(n,g)=>`${n} fue asesinad${g==='f'?'a':'o'}.`,
       targets:(me,A)=>A.filter(x=>x.id!==me),chron:t=>`🔪 El Asesino en serie eligió a ${t}.`}},
+  flautista:{n:'Flautista',
+    abbr:"Fl",how:"Jugás solo. Cada noche encantás hasta a dos jugadores vivos con tu música. Ganás cuando todos los demás jugadores vivos estén encantados.",
+    cases:["Si solo queda un jugador vivo sin encantar, elegís a ese solo.", "Quien queda encantado recibe un aviso privado al amanecer, pero no sabe quién es el Flautista.", "No sos inmune a los lobos ni a otros ataques, y mientras sigas con vida no gana ni la aldea ni los lobos.", "Si el Tabernero te bloquea esa noche, no encantás a nadie."],
+   team:'solo',w:-7,
+    desc:'Jugás solo. Cada noche encantás a dos jugadores y ganás cuando todos los demás vivos estén encantados.',
+    win:{prio:15,text:'El flautista ha ganado: todo el pueblo baila al son de su flauta.',check:(A,all,me)=>me.alive&&A.every(p=>p.id===me.id||!!p.charmed)},
+    night:{order:5.8,prio:20,pick:2,effect:'charm',call:'Flautista',ask:'Elegí a dos jugadores para encantar.',
+      lines:['Una melodía hipnótica flota entre las casas.','El sonido de una flauta recorre la noche.'],
+      targets:(me,A,c={})=>A.filter(x=>x.id!==me&&!(c.charmed||[]).includes(x.id)),chron:t=>`🪈 El Flautista encantó a ${t}.`}},
   curtidor:{n:'Curtidor',
     abbr:"Ct",how:"Jugás tu propia partida: ganás solo si el pueblo te elimina por votación.",
     cases:["Si eso pasa, la partida termina en ese momento y pierden todos los demás.", "Si morís de otra forma (de noche, por el disparo del Cazador, de amor), no ganás.", "Mientras sigas con vida, no impedís que ganen la aldea o los lobos.", "Las investigaciones te muestran como “juega por su cuenta”."],
@@ -324,6 +338,7 @@ export function validChoice(cfg,t,me,A,ctx={},o={}){
     return typeof t==='string'&&!sp.kill&&ok.has(t);
   }
   if(cfg.pick===2){
+    if(ok.size===1)return typeof t==='string'&&ok.has(t);
     const a=Array.isArray(t)?t:t&&typeof t==='object'?Object.values(t):null;
     return !!a&&a.length===2&&a[0]!==a[1]&&a.every(x=>typeof x==='string'&&ok.has(x));
   }
@@ -382,14 +397,15 @@ export const H={
   },
   inspect:()=>{},
   block:()=>{},
-  silence:(e,s)=>{if(e.t in s.roles)s.silenced.add(e.t)}
+  silence:(e,s)=>{if(e.t in s.roles)s.silenced.add(e.t)},
+  charm:(e,s)=>{(Array.isArray(e.t)?e.t:[e.t]).forEach(id=>{if(id in s.roles)s.charmed.add(id)})}
 };
 /* q: cola de la noche.  roles: {id: rol} de los vivos.  hits: ataques recibidos en noches anteriores (para lives).
-   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos, silenciados y el nuevo mapa de golpes. */
+   Devuelve roles finales, muertos [{id,by}], salvados, guardias que se sacrificaron, convertidos, intercambios, golpes resistidos, silenciados, encantados y el nuevo mapa de golpes. */
 export function resolveNight(q,roles,hits={}){
-  const s={roles:{...roles},shield:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[],silenced:new Set()};
+  const s={roles:{...roles},shield:new Set(),guard:{},guarded:[],deadSet:new Set(),dead:[],saved:new Set(),converted:[],swaps:[],hits:{...hits},resisted:[],immune:[],silenced:new Set(),charmed:new Set()};
   [...q].sort((a,b)=>(a.prio||0)-(b.prio||0)).forEach(e=>{if(H[e.type])H[e.type](e,s)});
-  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,silenced:[...s.silenced].filter(id=>!s.deadSet.has(id)),hits:s.hits};
+  return {roles:s.roles,dead:s.dead,saved:[...s.saved],guarded:s.guarded,converted:s.converted,swaps:s.swaps,resisted:s.resisted,immune:s.immune,silenced:[...s.silenced].filter(id=>!s.deadSet.has(id)),charmed:[...s.charmed].filter(id=>!s.deadSet.has(id)),hits:s.hits};
 }
 
 /* ---------- Muertes ---------- */
@@ -442,7 +458,9 @@ export async function deathChain(ps,list,io={}){
         if(io.convert)await io.convert(fx.id,r,fx.type);
       }
     }
-    if(deathAction(p,e.cause)==='shoot')H.push(p);
+    const da=deathAction(p,e.cause);
+    if(da==='shoot')H.push(p);
+    else if(da==='frenzy'){if(!out.frenzy)out.frenzy=[];out.frenzy.push(p.id);if(io.frenzy)await io.frenzy(p)}
   }
   return out;
 }

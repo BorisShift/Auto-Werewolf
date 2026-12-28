@@ -243,7 +243,7 @@ function draw(){
 
 /* ---------- Lógica del juego (solo corre en la mesa) ---------- */
 async function syncSecrets(){
-  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},u={};
+  const all=ls(),pk=all.filter(x=>R[x.role]?.pack).map(x=>x.id),U=APP.MEM.used||{},LA=APP.MEM.last||{},CH=arr(APP.MEM.charmed),chSet=new Set(CH),u={};
   all.forEach(x=>{
     const b=`rooms/${APP.code}/secret/${x.id}/`,isP=!!R[x.role]?.pack,kin=kinOf(all,x);
     u[b+'pack']=isP||null;
@@ -255,6 +255,8 @@ async function syncSecrets(){
     u[b+'spent']=U[x.role]&&typeof U[x.role]==='object'?U[x.role]:null;
     u[b+'wolves']=R[x.role]?.seesPack?(pk.length?pk:null):null;
     u[b+'last']=LA[x.id]||LA[x.role]||null;
+    u[b+'charmed']=chSet.has(x.id)||null;
+    u[b+'charmedList']=x.role==='flautista'&&CH.length?CH:null;
   });
   await update(ref(db),u);
 }
@@ -336,6 +338,10 @@ async function kill(list,ann){
       if(t){AMB.fx('disparo');log(mk('shotlog',{n:h.name,t:APP.PL[t]?.name}))}
       else log(mk('noshot',{n:h.name}));
       return t;
+    },
+    frenzy:async()=>{
+      await put('mem/frenzy',true);
+      log(mk('frenzy'));
     }
   });
   if(conv)await syncSecrets();
@@ -372,9 +378,10 @@ async function setRole(id,role,note){
   await put(`secret/${id}/note`,[note,R[role]?.pack?mk('mates',{t:packNames(id)}):null].filter(Boolean));
 }
 
-async function runStep(N,k,q){
-  const r=R[k].night,key=N+k,grp=!!r.group,used=APP.MEM.used||{};
-  const live=alive().filter(p=>{const c=stepCfg(p.role,k);return c&&!(c.once&&used[p.role]===true)&&!exhausted(c,used[p.role])});
+async function runStep(N,k,q,frenzy=false){
+  const r=R[k].night,key=N+k,grp=!!r.group,used=APP.MEM.used||{},dbl=!!(frenzy&&k==='lobo');
+  const effCfg=role=>{const c=stepCfg(role,k);return c&&dbl?{...c,pick:2}:c};
+  const live=alive().filter(p=>{const c=effCfg(p.role);return c&&!(c.once&&used[p.role]===true)&&!exhausted(c,used[p.role])});
   if(r.effect==='witch'){
     const vic=q.filter(e=>e.type==='kill'&&R[e.by]?.pack).map(e=>e.t)[0]||null;
     for(const w of live)await put(`secret/${w.id}/victim`,vic);
@@ -385,10 +392,10 @@ async function runStep(N,k,q){
   if(R[k].pack){AMB.howl();await nap(1400)}
   const rl=RT(k).night.lines;
   await say([rl&&rl.length?pick(rl):'',open]);
-  await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null});
+  await put('s',{phase:'night',n:N,step:k,key,msg:open,tl:lim||null,frenzy:dbl||null});
   if(live.length){
     let tm=0,packTo=false;
-    const A0=alive(),okAct=p=>{const a=APP.ACT[p.id];return !!a&&a.key===key&&validChoice(stepCfg(p.role,k),a.t,p.id,A0,ctxOf(p),{victim:(APP.SEC[p.id]||{}).victim,spent:used[p.role]})};
+    const A0=alive(),okAct=p=>{const a=APP.ACT[p.id];return !!a&&a.key===key&&validChoice(effCfg(p.role),a.t,p.id,A0,ctxOf(p),{victim:(APP.SEC[p.id]||{}).victim,spent:used[p.role]})};
     const voted=()=>live.every(okAct);
     const cur=()=>live.filter(okAct).map(p=>APP.ACT[p.id].t);
     if(grp&&live.length>1){
@@ -406,7 +413,7 @@ async function runStep(N,k,q){
         if(eff==='inspect'||eff==='compare')infos.push([ids[0],mk('blind')]);
         continue;
       }
-      if(t==='none'||(r.pick===2&&!Array.isArray(t))){log(mk('idle',{r:k}));continue}
+      if(t==='none'||(r.pick===2&&eff!=='charm'&&!dbl&&!Array.isArray(t))){log(mk('idle',{r:k}));continue}
       if(r.once){if(usedOnce.has(k)){log(mk('idle',{r:k}));continue}usedOnce.add(k);q.push({type:'used',by:k})}
       if(eff==='link'){
         const L=LINKS[r.link],[a,b]=Array.isArray(t)?t:[ids[0],t],u={};
@@ -432,6 +439,9 @@ async function runStep(N,k,q){
         if(t==='heal'){
           if(vic&&!sp.heal){loc.heal=true;log(mk('wheal',{t:nmA(vic)}));q.push({type:'protect',t:vic,prio:10,by:k,who:ids},{type:'used',by:k,charge:'heal'})}
         }else if(!sp.kill){loc.kill=true;log(mk('wkill',{t:nmA(t)}));q.push({type:'kill',t,prio:r.prio||35,by:k,who:ids},{type:'used',by:k,charge:'kill'})}
+      }else if(eff==='kill'&&Array.isArray(t)){
+        log(mk('chron',{r:k,t:nmA(t)}));
+        t.forEach(id=>q.push({type:'kill',t:id,prio:r.prio||0,by:k,who:ids}));
       }else{log(mk('chron',{r:k,t:nmA(t)}));q.push({type:eff,t,prio:r.prio||0,by:k,who:ids})}
     }
     if(infos.length){
@@ -449,10 +459,12 @@ async function runStep(N,k,q){
 async function night(N){
   const sv0=APP.MEM.night&&APP.MEM.night.N===N?APP.MEM.night:null;
   const q=sv0?arr(sv0.q):[],done=new Set(sv0?arr(sv0.done):[]);
-  const ck=()=>put('mem/night',{N,q,done:[...done]});
+  const frenzy=sv0?!!sv0.frenzy:!!APP.MEM.frenzy;
+  const ck=()=>put('mem/night',{N,q,done:[...done],frenzy:frenzy||null});
   APP.LOGH=mk('h',{p:'night',n:N});
   if(!sv0){
     const cu={};
+    if(frenzy)cu[`rooms/${APP.code}/mem/frenzy`]=null;
     const prevSil=arr(APP.MEM.silenced);
     if(prevSil.length){
       cu[`rooms/${APP.code}/mem/silenced`]=null;
@@ -469,7 +481,7 @@ async function night(N){
   }
   for(const k of nightSteps(new Set(ls().map(p=>p.role)),N)){
     if(done.has(k))continue;
-    await runStep(N,k,q);
+    await runStep(N,k,q,frenzy);
     done.add(k);await ck();
   }
   await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await nap(1200);await say(pick(lines().dawn));
@@ -479,7 +491,8 @@ async function night(N){
   await put('sus',null);
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,APP.MEM.hits||{});
   const lastMap={};q.filter(e=>e.by&&typeof e.t==='string').forEach(e=>(e.who||[]).forEach(id=>{lastMap[id]=e.t}));
-  const u={[`rooms/${APP.code}/mem/last`]:lastMap,[`rooms/${APP.code}/mem/hits`]:s.hits,[`rooms/${APP.code}/mem/silenced`]:s.silenced.length?s.silenced:null};
+  const allCharmed=[...new Set([...arr(APP.MEM.charmed),...s.charmed])];
+  const u={[`rooms/${APP.code}/mem/last`]:lastMap,[`rooms/${APP.code}/mem/hits`]:s.hits,[`rooms/${APP.code}/mem/silenced`]:s.silenced.length?s.silenced:null,[`rooms/${APP.code}/mem/charmed`]:allCharmed.length?allCharmed:null};
   s.silenced.forEach(id=>{if(APP.PL[id])u[`rooms/${APP.code}/players/${id}/novote`]=true});
   q.filter(e=>R[e.by]?.night?.once&&!e.charge).forEach(e=>u[`rooms/${APP.code}/mem/used/${e.by}`]=true);
   q.filter(e=>e.type==='used'&&e.charge).forEach(e=>u[`rooms/${APP.code}/mem/used/${e.by}/${e.charge}`]=true);
@@ -499,6 +512,10 @@ async function night(N){
   for(const id of s.immune)log(mk('immune',{n:APP.PL[id].name,g:APP.PL[id].g}));
   for(const id of s.resisted){log(mk('resisted',{n:APP.PL[id].name}));await put(`secret/${id}/note`,mk('resnote'))}
   for(const id of s.silenced){log(mk('silenced',{n:APP.PL[id].name,g:APP.PL[id].g}));if(!s.swaps.some(p=>p.includes(id))&&!s.converted.includes(id))await put(`secret/${id}/note`,mk('silnote'))}
+  if(s.charmed.length){
+    log(mk('charmed',{t:s.charmed.map(id=>APP.PL[id].name)}));
+    for(const id of s.charmed)if(!s.swaps.some(p=>p.includes(id))&&!s.converted.includes(id)&&!s.silenced.includes(id))await put(`secret/${id}/note`,mk('charmnote'));
+  }
   let first=true;
   const ann=async(tx,d)=>{await showDeaths(d,[first?pick(lines().dead):'',...tx],!first);first=false};
   const k=await kill(s.dead.map(d=>({id:d.id,why:(n,g)=>mk('kill',{by:d.by,n,g}),cause:'night'})),ann);

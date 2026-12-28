@@ -110,7 +110,7 @@ export const ls=()=>Object.keys(APP.PL).map(P);
 export const alive=()=>ls().filter(p=>p.alive);
 export const nm=id=>esc(APP.PL[id]?.name);
 export const winner=()=>winOf(ls());
-export const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,noRepeat:!!APP.CFGR.docNoRepeat,dead:ls().filter(x=>!x.alive)});
+export const ctxOf=p=>({mates:p.mates||[],kin:p.kin||[],last:p.last,charmed:p.charmedList||[],noRepeat:!!APP.CFGR.docNoRepeat,dead:ls().filter(x=>!x.alive)});
 export const exhausted=(nc,spent)=>!!(nc&&nc.charges&&nc.charges.every(c=>(spent||{})[c]));
 export const spOf=r=>specials().flatMap(k=>Array((r||{})[k]||0).fill(k));
 export const spList=()=>spOf(CFG.roles);

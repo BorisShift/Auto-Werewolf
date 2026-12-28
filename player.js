@@ -21,11 +21,12 @@ export function drawPlayer(){
   const kin=(p.kin||[]).map(id=>PL[id]?.name).filter(Boolean);
   const wolvesKnown=(p.wolves||[]).map(id=>PL[id]?.name).filter(Boolean);
   const mates=rl.pack?(p.mates||[]).map(id=>PL[id]?.name).filter(Boolean):[];
+  const charmedNames=p.role==='flautista'?(p.charmedList||[]).filter(id=>PL[id]?.alive).map(id=>PL[id].name):[];
   /* Aviso visual en el dorso de la carta cuando hay una novedad sin leer durante el día. */
   const hasNotice=ph==='day'&&!!p.note;
   const backIn=`<b class="mk">AW</b><span>${T('Mi carta')}</span>${hasNotice?`<span class="cbadge">${T('Novedad en tu carta')}</span>`:''}<small>${T('Tocala para verla. Se oculta sola.')}</small>`;
   const backFace=b=>b?`<button class="cardbtn${hasNotice?' alert':''}" id="oc">${backIn}</button>`:`<div class="cardbtn face fr${hasNotice?' alert':''}">${backIn}</div>`;
-  const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
+  const facts=[mates.length?`<p>${T('Tus compañeros: <b>{n}</b>',{n:esc(mates.join(', '))})}</p>`:'',kin.length?`<p>${T('Comparten tu rol: <b>{n}</b>',{n:esc(kin.join(', '))})}</p>`:'',wolvesKnown.length?`<p>${T('Los lobos son: <b>{n}</b>',{n:esc(wolvesKnown.join(', '))})}</p>`:'',charmedNames.length?`<p>${T('Encantados: <b>{n}</b>',{n:esc(charmedNames.join(', '))})}</p>`:'',p.charmed?`<p>${T(G('Estás encantado por el Flautista.','Estás encantada por el Flautista.'))}</p>`:'',rl.night&&rl.night.effect==='witch'?`<p>${T('Poción de vida: <b>{a}</b> · Poción de muerte: <b>{b}</b>',{a:T((p.spent||{}).heal?'usada':'disponible'),b:T((p.spent||{}).kill?'usada':'disponible')})}</p>`:''].join('');
   const panel=x=>`<div class="role">${emb(p.role,'lg')}<p class="eyebrow" style="margin:0 0 4px">${T('Tu rol')}</p><h2>${esc(rn(p.role,myG()))}</h2><p>${esc(rl.desc)}</p><button class="more" data-info="${p.role}">${T('Ver reglas completas')}</button>${facts?`<div class="info">${facts}</div>`:''}${p.note?`<div class="note">${esc(M(p.note))}${trS(p.note)}</div><button class="btn alt" id="nt">${T('Entendido')}</button>`:''}${lovCard}${x||''}<button class="btn" id="cc">${T('Ocultar carta')}</button></div>`;
   const cardView=x=>{
     const anim=Date.now()-APP.cardAt<700,both=`<div class="inner">${backFace(false)}<div class="face bk">${panel(x)}</div></div>`;
@@ -52,12 +53,13 @@ export function drawPlayer(){
   }
   if(ph==='night'){
     const step=!!S.step;
-    const nc=step?stepCfg(p.role,S.step):null,ncx=step?stepTxt(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
+    const baseNc=step?stepCfg(p.role,S.step):null,dbl=!!(S.frenzy&&S.step==='lobo');
+    const nc=baseNc&&dbl?{...baseNc,pick:2}:baseNc,ncx=step?stepTxt(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
     const mine=!!nc&&!(nc.once&&p.used)&&!exhausted(nc,spent),done=APP.ACT[me]&&APP.ACT[me].key===S.key;
     const fake=step&&!mine&&!(APP.SUS[me]||{})[S.key];
-    const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${x.id===hl?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
+    const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${(Array.isArray(hl)?hl.includes(x.id):x.id===hl)?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
     if(mine&&(grp||!done)){
-      let sub=esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
+      let sub=(dbl?T('Esta noche atacan a <b>dos víctimas</b> por la muerte del Lobo cachorro.')+' ':'')+esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
       if(nc.effect==='witch'){
         const v=p.victim;
         sub=(v&&PL[v]?T('Esta noche los lobos atacaron a <b>{n}</b>.',{n:nm(v)}):T('Esta noche los lobos no atacaron a nadie.'))+(spent.kill?'':T(' Tocá un nombre para usar la poción de muerte.'));
@@ -66,10 +68,12 @@ export function drawPlayer(){
         extra+=`<button class="btn alt" id="no">${T('No usar pociones')}</button>`;
       }
       if(p.last&&PL[p.last]&&!opts.some(x=>x.id===p.last)&&A.some(x=>x.id===p.last))sub+=T(' Esta noche no podés repetir a {n}.',{n:nm(p.last)});
-      if(nc.pick===2){opts=opts.filter(x=>x.id!==APP.sel[0]);if(APP.sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(APP.sel[0])})}
+      const need2=nc.pick===2&&opts.length>=2;
+      if(need2){opts=opts.filter(x=>x.id!==APP.sel[0]);if(APP.sel.length)sub+=T(' Primero: <b>{n}</b>.',{n:nm(APP.sel[0])})}
       if(grp&&(p.mates||[]).length){
         const pk=Object.entries(APP.PACK).filter(([id,v])=>v&&v.key===S.key&&PL[id]);
-        extra+=`<div class="card"><h2>${T('Votos de la manada')}</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?T('Vos'):nm(id)}</span><b>${nm(v.t)}</b></div>`).join(''):`<p class="sub">${T('Todavía nadie eligió.')}</p>`}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
+        const fmtT=v=>Array.isArray(v)?v.map(nm).join(' · '):nm(v);
+        extra+=`<div class="card"><h2>${T('Votos de la manada')}</h2>${pk.length?pk.map(([id,v])=>`<div class="rowl"><span>${id===me?T('Vos'):nm(id)}</span><b>${fmtT(v.t)}</b></div>`).join(''):`<p class="sub">${T('Todavía nadie eligió.')}</p>`}<p class="sub">${T('Podés cambiar tu voto. Si a los 25 segundos de votar todos no coinciden, decide la mayoría.')}</p></div>`;
       }
       if(nc.optional)extra+=`<button class="btn" id="no">${T('No hacer nada')}</button>`;
       else if(!opts.length&&nc.effect!=='witch'){sub+=T(' No hay a quién elegir esta noche.');extra+=`<button class="btn" id="no">${T('Continuar')}</button>`}
@@ -77,7 +81,7 @@ export function drawPlayer(){
       const act=v=>{set(ref(db,`rooms/${code}/act/${me}`),{key:S.key,t:v});if(grp&&rl.pack)set(ref(db,`rooms/${code}/pack/${me}`),{key:S.key,t:v}).catch(()=>{})};
       $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
         const t=b.dataset.t;
-        if(nc.pick===2){if(!APP.sel.length){APP.sel=[t];hooks.draw()}else{const a=[APP.sel[0],t];APP.sel=[];act(a)}}
+        if(need2){if(!APP.sel.length){APP.sel=[t];hooks.draw()}else{const a=[APP.sel[0],t];APP.sel=[];act(a)}}
         else act(t);
       });
       on('no',()=>{APP.sel=[];act('none')});

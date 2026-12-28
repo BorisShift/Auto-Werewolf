@@ -22,7 +22,7 @@ export async function addBots(n){
 }
 
 function botChoice(b){
-  const S=APP.S,nc=stepCfg(b.role,S.step),A=alive();
+  const S=APP.S,baseNc=stepCfg(b.role,S.step),nc=baseNc&&S.frenzy&&S.step==='lobo'?{...baseNc,pick:2}:baseNc,A=alive();
   if(!nc)return 'none';
   if(nc.options)return pick(nc.options).id;
   if(nc.effect==='witch'){
@@ -34,7 +34,7 @@ function botChoice(b){
   if(nc.group){const m=ls().find(x=>x.id!==b.id&&actsIn(x.role,S.step)&&APP.ACT[x.id]?.key===S.key);if(m)return APP.ACT[m.id].t}
   const opts=nc.targets(b.id,A,ctxOf(b));if(!opts.length)return 'none';
   if(nc.optional&&Math.random()<.4)return 'none';
-  if(nc.pick===2){if(opts.length<2)return 'none';const s=shuffle([...opts]);return [s[0].id,s[1].id]}
+  if(nc.pick===2){if(opts.length===1)return opts[0].id;const s=shuffle([...opts]);return [s[0].id,s[1].id]}
   return pick(opts).id;
 }
 
