@@ -62,12 +62,12 @@ export const SHARED_DECK=(()=>{
 /* Estado en vivo de la aplicación. */
 export const APP={
   code:null,me:null,isHost:false,VIEW:false,FAST:SIM,AUTO:SIM,
-  S:null,PL:{},SEC:{},ACT:{},DACT:{},REV:{},MEM:{},SUS:{},PACK:{},CFGR:{},CHRON:null,VOTE:null,
+  S:null,PL:{},SEC:{},ACT:{},DACT:{},REV:{},MEM:{},PACK:{},CFGR:{},CHRON:null,VOTE:null,
   VRAW:null,BAL:{},
   picking:false,goSleep:false,skip:false,closeV:false,dropReq:null,paused:false,pauseHook:null,
   sel:[],dayPick:false,lv:'',lastK:'',
   plLoaded:false,secLoaded:false,cfgLoaded:false,memLoaded:false,packSub:false,balSub:false,
-  susTxt:'',showDeck:false,
+  showDeck:false,
   pre:null,dayEnd:null,dayRem:null,dayVotes:0,voteEnd:null,voteRem:null,voteAt:0,secEnd:null,secRem:null,secAt:0,
   timerSaid:0,tickSaid:0,timerDrawn:null,resAnim:0,resSeen:0,
   LOG:[],PUB:[],LOGH:'',stepSeen:{},

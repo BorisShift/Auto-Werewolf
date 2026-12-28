@@ -341,7 +341,6 @@ export function drawHost(){
     <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Siguen en pie')}</h2></span><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}
     ${pubView()}
-    ${S.sus?`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('eyeoff')}</span><h2>${T('Sospechas de la noche')}</h2></span></div><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}${simView()}
     </div></div>`;
     on('pz',()=>hooks.togglePause());on('sk',()=>{APP.skip=true;ping()});on('zz',()=>{APP.goSleep=true;ping()});

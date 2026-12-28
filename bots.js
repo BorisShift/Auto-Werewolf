@@ -60,8 +60,6 @@ export function botTick(){
       if(nc&&!(nc.once&&b.used)&&!exhausted(nc,b.spent)){
         if(APP.ACT[b.id]?.key===S.key)return;
         later('a'+S.key+b.id,()=>{if(!APP.S||APP.S.key===undefined)return;const v=botChoice(b);bput(`act/${b.id}`,{key:APP.S.key,t:v});if(nc.group&&R[b.role].pack)bput(`pack/${b.id}`,{key:APP.S.key,t:v})});
-      }else if(!(APP.SUS[b.id]||{})[S.key]){
-        later('s'+S.key+b.id,()=>{const t=pick(A.filter(x=>x.id!==b.id));if(t&&APP.S?.key)bput(`sus/${b.id}/${APP.S.key}`,t.id)});
       }
     });
   }

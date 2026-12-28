@@ -34,7 +34,6 @@ export function drawView(){
     <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Siguen en pie')}</h2></span><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>chip(shownName(x))).join('')}</div></div>
     ${fallen()}
     ${pubView()}
-    ${S.sus?`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('eyeoff')}</span><h2>${T('Sospechas de la noche')}</h2></span></div><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}
     </div></div>`;
     tickTimer();return;

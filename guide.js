@@ -77,7 +77,7 @@ const GUIDE={
       <div class="gsec">
         <p class="eyebrow">Qué resuelve Auto-Werewolf</p>
         <h3>Un narrador automático para jugar sin que nadie quede afuera</h3>
-        <p>En una partida tradicional alguien tiene que sacrificarse como narrador y no puede jugar. <b>Auto-Werewolf</b> automatiza todo: narra con voz, reparte roles en secreto a cada celular, gestiona los turnos nocturnos, resuelve automáticamente todas las interacciones complejas (como protecciones, guardaespaldas, venenos, enamorados, etc), reproduce música ambiental con transiciones suaves y guarda una crónica completa al final.</p>
+        <p>En una partida tradicional alguien tiene que sacrificarse como narrador y no puede jugar. <b>Auto-Werewolf</b> automatiza todo: narra con voz, reparte roles en secreto a cada celular, gestiona los turnos nocturnos, resuelve automáticamente todas las interacciones complejas (como protecciones, guardaespaldas, venenos, enamorados, etc.), reproduce música ambiental con transiciones suaves y guarda una crónica completa al final.</p>
       </div>
 
       <div class="gsec">
@@ -117,7 +117,7 @@ const GUIDE={
         <p class="eyebrow">Interactuar durante la partida</p>
         <h3>Cómo jugar cada turno desde tu celular</h3>
         <div class="gtip">
-          <b>El truco de la noche (acciones señuelo):</b> cuando el narrador llama a un rol por la noche, <b>todos los celulares muestran la lista de jugadores</b>. Si es tu turno real, elegís tu objetivo (si sos lobo, ves los votos de tu manada en vivo). Si <b>no</b> es tu turno, tu pantalla te pide tocar de quién sospechás. Así todos tocan la pantalla y nadie puede descubrir roles por el sonido ni por quién mueve el celular.
+          <b>Turnos de noche en silencio:</b> al caer la noche todos mantienen los ojos cerrados y el celular apoyado o en la mano sin moverlo. Solo cuando el narrador llama a tu rol abrís los ojos, tocás tu elección en pantalla (si sos lobo, ves los votos de tu manada en vivo) y volvés a cerrar los ojos. Es muy importante <b>evitar cualquier ruido al mover o apoyar el celular</b> (y tenerlo en silencio, sin sonido de teclas) para que quienes están a tu lado no puedan adivinar cuándo actuaste.
         </div>
         <ul class="glist-b">
           <li><b>Ver tu carta en secreto:</b> tu carta aparece boca abajo; tocala para girarla y se ocultará sola a los 8 segundos. Cuando tenés una novedad privada sin leer durante el día (enamoramiento, conversión, silenciado, ataque resistido, etc.), el dorso brilla con el aviso <i>«Novedad en tu carta»</i>.</li>
@@ -159,8 +159,8 @@ const GUIDE={
       <div class="gsec">
         <p class="eyebrow">The game</p>
         <h3>What is Werewolf?</h3>
-        <p><b>Werewolf</b> (also known as <i>Mafia</i>) is a <b>social deduction party game</b> for 5 or more players. At the start of each game, everyone secretly receives a role on a team. Nobody knows who anyone else is—except the werewolves, who know each other.</p>
-        <p>The game alternates between <b>Nights</b> (everyone closes their eyes while special roles act silently) and <b>Days</b> (the village wakes up, learns what happened, and debates face-to-face to vote out a suspect).</p>
+        <p><b>Werewolf</b> (also known as <i>The Werewolves of Millers Hollow</i> or <i>Mafia</i>) is a <b>social deduction party game</b> for 5 or more players. At the start of the game, everyone secretly receives a role belonging to a team. Nobody knows who is who… except the werewolves, who know each other.</p>
+        <p>The game alternates between <b>Nights</b>, when everyone closes their eyes and special roles act in silence, and <b>Days</b>, when the village wakes up, discovers what happened, and debates face-to-face to decide who to eliminate by vote.</p>
       </div>
 
       <div class="gsec">
@@ -169,18 +169,18 @@ const GUIDE={
         <div class="gcards">
           <div class="gmini">
             <span class="gtag aldea">Village</span>
-            <b>Uncover the hidden threats</b>
-            <p>Wins when no pack werewolves and no dangerous loners remain alive. Most villagers have no powers, but investigators, protectors, and special allies help expose lies.</p>
+            <b>Uncover the impostors</b>
+            <p>Wins when no pack werewolves and no dangerous loner roles remain alive. Most villagers have no powers, but they can count on investigators, protectors, and key allies.</p>
           </div>
           <div class="gmini">
             <span class="gtag lobos">Werewolves</span>
             <b>Hunt without getting caught</b>
-            <p>Each night they secretly pick a victim; by day they blend in. They win when their team (including allies like Minion or Silencer) makes up at least half of living players and no loner is alive.</p>
+            <p>Each night they secretly pick a victim; by day they pretend to be innocent. They win when their team (including allies) equals or exceeds half of the living players and no loner is alive.</p>
           </div>
           <div class="gmini">
             <span class="gtag solo">Loners & Neutrals</span>
-            <b>Play your own game</b>
-            <p><b>Loners</b> (Serial Killer, Arsonist, Pied Piper) block everyone else from winning while alive and chase their own win condition. <b>Neutrals</b> (Tanner, Executioner) win immediately if they achieve their unique goal.</p>
+            <b>Play their own game</b>
+            <p><b>Loners</b> stop everyone else from winning while alive and pursue their own victory. <b>Neutrals</b> win immediately if they fulfill their specific goal.</p>
           </div>
           <div class="gmini">
             <span class="gtag love">Lovers</span>
@@ -194,11 +194,11 @@ const GUIDE={
         <p class="eyebrow">Game flow</p>
         <h3>The Night & Day cycle</h3>
         <ol class="gsteps">
-          <li><b>Secret deal:</b> each player checks their role privately on their phone.</li>
-          <li><b>Night:</b> everyone closes their eyes. The narrator calls active roles in order (first-night setup roles like Doppelganger, Wolf Dog, Wild Child, or Cupid; then blocks, pack attacks, protections, investigations, and loners).</li>
-          <li><b>Dawn:</b> everyone opens their eyes. Night casualties (and their cause of death) are revealed, and players check their card for any private notices.</li>
-          <li><b>Day (Debate & Voting):</b> everyone talks, accuses, defends, and compares clues. Any living player can call a vote against a suspect; if another player seconds it, everyone votes <i>For</i> or <i>Against</i>. Eliminating someone requires an <b>absolute majority</b> of living votes.</li>
-          <li><b>Back to sleep:</b> once debate or voting finishes, the village moves to the next night until one side meets its win condition.</li>
+          <li><b>Secret deal:</b> each player looks at their role without anyone seeing their screen.</li>
+          <li><b>Night:</b> everyone closes their eyes. The narrator calls active roles in order: first-night roles like Wild Child or Cupid first; then blocks, pack attacks, protections, investigations, and loners.</li>
+          <li><b>Dawn:</b> everyone opens their eyes. Night casualties are revealed along with their cause of death, and players check if they have private notices on their card.</li>
+          <li><b>Day (Debate & Voting):</b> the village talks freely, accuses, defends, and compares clues. Anyone can call a vote against a suspect; if another person seconds it, everyone votes <i>For</i> or <i>Against</i>. Eliminating someone requires an <b>absolute majority</b> of living votes.</li>
+          <li><b>Back to sleep:</b> once debate or voting finishes, the village moves to the next night until a team fulfills its win condition.</li>
         </ol>
       </div>
 
@@ -206,49 +206,49 @@ const GUIDE={
         <p class="eyebrow">Golden rules</p>
         <h3>Tips for new players</h3>
         <ul class="glist-b">
-          <li><b>Keep your card secret:</b> you can claim any role out loud (true or false), but never show your screen to prove it.</li>
-          <li><b>Eliminated players stay silent:</b> once you are out, watch quietly without gestures, glances, or hints.</li>
-          <li><b>Bluffing is part of the game:</b> werewolves must invent alibis, and key village roles often stay hidden so they are not targeted at night.</li>
-          <li><b>Watch voting patterns:</b> who calls votes, who seconds quickly, and who refuses to vote against someone is often your strongest clue.</li>
+          <li><b>Your card is strictly secret:</b> you can claim any role out loud (true or false), but never show your screen to prove it.</li>
+          <li><b>The dead do not speak:</b> if you are eliminated, follow the game in complete silence, without gestures, glances, or comments that give anyone away.</li>
+          <li><b>Lying and bluffing are part of the game:</b> werewolves need to invent alibis, and sometimes an important village role prefers to stay hidden so they are not attacked the next night.</li>
+          <li><b>Watch how everyone votes:</b> who calls votes, who seconds quickly, and who avoids voting against certain players is often the best clue.</li>
         </ul>
       </div>`,
     app:`
       <div class="gsec">
-        <p class="eyebrow">What Auto-Werewolf brings</p>
-        <h3>An automatic narrator so everyone can play</h3>
-        <p>In a traditional game, one person has to sit out and moderate. <b>Auto-Werewolf</b> handles everything automatically: voice narration (Spanish or English), private role dealing to every phone, night turn coordination, complex chain resolution (protections, bodyguards, poisons, lovers, Hunter shots, conversions, and silences), ambient music with smooth crossfades, and a downloadable end-of-game chronicle.</p>
+        <p class="eyebrow">What Auto-Werewolf solves</p>
+        <h3>An automatic narrator so nobody is left out</h3>
+        <p>In a traditional game someone has to sit out as moderator and cannot play. <b>Auto-Werewolf</b> automates everything: it narrates by voice, deals roles secretly to each phone, manages night turns, automatically resolves all complex interactions (such as protections, bodyguards, poisons, lovers, etc.), plays ambient music with smooth transitions, and saves a full chronicle at the end.</p>
       </div>
 
       <div class="gsec">
         <p class="eyebrow">The 3 screen types</p>
-        <h3>Setting up your devices</h3>
+        <h3>How to organize your devices</h3>
         <div class="gcards">
           <div class="gmini">
             <span class="gtag aldea">1. The Host (Table)</span>
-            <b>Runs and narrates the room</b>
-            <p>Tap <i>“Create a room on this device”</i> on a laptop, tablet, or phone (ideally connected to a speaker). Displays the 4-letter code, QR code, and invite-link copy button. Configures rules, decks, and roles, plays voice and sound, and controls pauses, turn skips, and nightfall.</p>
+            <b>The device that runs and narrates</b>
+            <p>Tap <i>“Create a room on this device”</i> on a computer, tablet, or phone (ideally connected to a speaker). It displays the 4-letter code, QR code, and invite-link copy button. It configures rules, decks, and roles, plays voice and music, and controls pauses, turn skips, and nightfall.</p>
           </div>
           <div class="gmini">
-            <span class="gtag lobos">2. Player Phones</span>
-            <b>Secret card & live actions</b>
-            <p>Each player scans the QR, opens the invite link, or enters the 4-letter code. On their phone they view their card, act at night, call/second/cast votes by day, read private notices, and pick their own language and pronouns.</p>
+            <span class="gtag lobos">2. Each player's phone</span>
+            <b>Your secret card and decisions</b>
+            <p>Each participant joins by scanning the QR code, opening the invite link, or entering the 4-letter code. From their phone they view their role, act at night, call/second/cast votes by day, check their secret notices, and pick their own language or pronouns (<i>he / she</i>).</p>
           </div>
           <div class="gmini">
             <span class="gtag solo">3. Projector (Optional)</span>
             <b>Public view for a TV or big screen</b>
-            <p>Open <i>“Projector view”</i> (<code>?ver=ABCD</code>) from the host lobby. Shows the QR code, players, timers, votes, synced nightfall/dawn curtains, and the dramatic death reveal—with <b>A− / A+</b> text scaling and fullscreen, without ever exposing controls or secret roles.</p>
+            <p>From the host lobby you can open the <i>“Projector view”</i>. It shows the QR code, players, timer, votes, synced nightfall/dawn curtains, and the dramatic death reveal, with text-size and fullscreen controls, without ever showing controls or secret roles.</p>
           </div>
         </div>
       </div>
 
       <div class="gsec">
-        <p class="eyebrow">Before starting (on the Host)</p>
+        <p class="eyebrow">Before starting (on the host)</p>
         <h3>Room configuration</h3>
         <ul class="glist-b">
-          <li><b>Game rules:</b> collapsible panel to configure <i>Doctor can't repeat a target</i>, <i>No attacks on Night 1</i>, <i>Reveal eliminated roles</i>, <i>Open voting</i> vs. secret voting, <i>Max votes per day</i>, night/seconding/voting timers, and an optional debate timer.</li>
-          <li><b>Saved & shareable decks:</b> comes with presets (<i>Classic</i>, <i>Intermediate</i>, <i>Advanced</i>, <i>Chaos</i>), lets you save custom decks, export/import them as JSON, and share any deck via link (<code>?mazo=...</code>).</li>
-          <li><b>Roles & balance meter:</b> pick regular werewolves and special roles (tap <i>See rules</i> on any card). The live balance bar estimates whether the deck favors the werewolves, the village, or is evenly matched.</li>
-          <li><b>Narrator & Sound:</b> pick language, bilingual subtitles, system voice (neural voices like Microsoft Edge sound most natural), speaking speed, and separate volume sliders for ambient music and sound effects.</li>
+          <li><b>Game rules:</b> collapsible menu to enable or adjust various rules that change how the game is played.</li>
+          <li><b>Saved & shareable decks:</b> includes ready-made decks and lets you save your own decks, export/import them in a JSON file, and share any deck with a direct link.</li>
+          <li><b>Roles & balance meter:</b> choose how many regular werewolves and which special roles to include. The balance meter estimates in real time whether the deck favors the werewolves, the village, or is evenly matched.</li>
+          <li><b>Narrator & Sound:</b> choose language, bilingual subtitles below each message, system voice (neural voices like those provided by Microsoft Edge are recommended), reading speed, and separate volumes for ambient music and sound effects.</li>
         </ul>
       </div>
 
@@ -256,7 +256,7 @@ const GUIDE={
         <p class="eyebrow">Playing each phase</p>
         <h3>How to interact on your phone</h3>
         <div class="gtip">
-          <b>The night decoy mechanic:</b> whenever the narrator calls a role at night, <b>every player's phone shows the player list</b>. If it is your real turn, you pick your target (werewolves see their packmates' votes live). If it is <b>not</b> your turn, your phone asks you to tap someone you suspect. That way everyone taps their screen and nobody can tell roles apart by sound or movement.
+          <b>Silent night turns:</b> at nightfall, everyone keeps their eyes closed and holds or rests their phone still. Only when the narrator calls your role do you open your eyes, tap your choice on screen (werewolves see their packmates' votes live), and close your eyes again. It is essential to <b>avoid making any noise when moving or setting down your phone</b> (and keep touch sounds muted) so players sitting next to you cannot guess when you acted.
         </div>
         <ul class="glist-b">
           <li><b>Secret flip card:</b> your card sits face-down; tap to flip it and it hides itself after 8 seconds. Whenever you have an unread private notice during the day (love link, conversion, silenced, resisted attack, etc.), the card back glows with a badge.</li>

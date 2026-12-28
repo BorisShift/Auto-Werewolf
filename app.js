@@ -82,14 +82,12 @@ function listen(){
     L('/act',x=>{APP.ACT=x.val()||{};ping()});
     L('/dact',x=>{APP.DACT=x.val()||{};ping()});
     L('/mem',x=>{APP.MEM=x.val()||{};APP.memLoaded=true;ping()});
-    L('/sus',x=>{APP.SUS=x.val()||{};ping()});
     allBal();
   }else if(!APP.VIEW){
     L(`/ballots/${APP.me}`,x=>{if(!APP.balSub){APP.BAL={[APP.me]:x.val()};mergeVote();draw()}});
     L(`/secret/${APP.me}`,x=>{APP.SEC={[APP.me]:x.val()||{}};if(APP.SEC[APP.me].pack&&!APP.packSub){APP.packSub=true;onValue(ref(db,b+'/pack'),y=>{APP.PACK=y.val()||{};draw()},()=>{APP.packSub=false;APP.PACK={}})}draw()});
     L(`/act/${APP.me}`,x=>{APP.ACT={[APP.me]:x.val()};draw()});
     L(`/dact/${APP.me}`,x=>{APP.DACT={[APP.me]:x.val()};draw()});
-    L(`/sus/${APP.me}`,x=>{APP.SUS={[APP.me]:x.val()||{}};draw()});
   }
   L('/reveal',x=>{APP.REV=x.val()||{};draw()});
   L('/chron',x=>{APP.CHRON=x.val();draw()});
@@ -360,7 +358,7 @@ async function resumeHost(){
     if(x.victim)u[`rooms/${APP.code}/secret/${x.id}/victim`]=null;
   });
   if(Object.keys(u).length)await update(ref(db),u);
-  APP.susTxt=APP.S.sus||'';APP.LOG=arr(APP.MEM.log);APP.PUB=arr(APP.MEM.pub);
+  APP.LOG=arr(APP.MEM.log);APP.PUB=arr(APP.MEM.pub);
   APP.paused=false;APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.dropReq=null;
   const p=APP.S.phase,n=APP.S.n||1;
   if(p==='roles'){await until(()=>ls().every(x=>x.ready));loop(1,null)}
@@ -415,7 +413,7 @@ async function waitTurn(lim,doneFn){
 }
 
 async function hunt(p){
-  const S=APP.S,id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,g:p.g,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,sus:S.sus||null,until:S.until||null,res:S.res||null,pub:APP.PUB.length?APP.PUB:null};
+  const S=APP.S,id=p.id,lim=turnLimit(),m=mk('hunt',{r:p.role,n:p.name,g:p.g,s:lim||0}),base={phase:S.phase,n:S.n,hunt:true,msg:m,until:S.until||null,res:S.res||null,pub:APP.PUB.length?APP.PUB:null};
   await put('s',base);
   await say(m);
   await put('s',{...base,key:'hunt'+id+(S.n||0),tl:lim||null});
@@ -553,10 +551,6 @@ async function night(N){
     done.add(k);await ck();
   }
   await put('s',{phase:'night',n:N,msg:mk('dawn0')});AMB.fx('amanecer');await showCue('day',N);await say(pick(lines().dawn));
-  const re=new RegExp('^'+N+'[a-z]'),cnt={};
-  Object.values(APP.SUS).forEach(m=>Object.entries(m||{}).forEach(([k,t])=>{if(re.test(k)&&APP.PL[t])cnt[t]=(cnt[t]||0)+1}));
-  APP.susTxt=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,c])=>`${APP.PL[id].name} (${c})`).join(', ');
-  await put('sus',null);
   const roles=Object.fromEntries(alive().map(p=>[p.id,p.role])),s=resolveNight(q,roles,APP.MEM.hits||{});
   const lastMap={};q.filter(e=>e.by&&typeof e.t==='string').forEach(e=>(e.who||[]).forEach(id=>{lastMap[id]=e.t}));
   const allCharmed=[...new Set([...arr(APP.MEM.charmed),...s.charmed])];
@@ -608,7 +602,7 @@ async function day(msg,N){
   if(!APP.dayVotes&&APP.MEM.dayVotes)await put('mem/dayVotes',null);
   APP.dayEnd=APP.S&&APP.S.phase==='day'&&APP.S.n===N&&APP.S.until?APP.S.until:APP.CFGR.timer?Date.now()+APP.CFGR.timer*60000:null;
   APP.dayRem=null;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;APP.paused=false;
-  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,sus:APP.susTxt||null,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,suntil:APP.paused?null:(APP.secEnd||null),srem:APP.paused?APP.secRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,vleft:APP.CFGR.maxVotes?Math.max(0,APP.CFGR.maxVotes-APP.dayVotes):null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
+  const dayS=(m0,res=null)=>({phase:'day',msg:m0,n:N,until:APP.paused?null:(APP.dayEnd||null),rem:APP.paused?APP.dayRem:null,suntil:APP.paused?null:(APP.secEnd||null),srem:APP.paused?APP.secRem:null,vuntil:APP.paused?null:(APP.voteEnd||null),vrem:APP.paused?APP.voteRem:null,vleft:APP.CFGR.maxVotes?Math.max(0,APP.CFGR.maxVotes-APP.dayVotes):null,paused:APP.paused||null,res,pub:APP.PUB.length?APP.PUB:null});
   await put('s',dayS(msg,null));
   const sp=APP.pre===null?msg:APP.pre;APP.pre=null;
   if(winner()){APP.pre=sp;return msg}
@@ -678,11 +672,11 @@ async function day(msg,N){
 
 async function rematch(){
   const u={},b=`rooms/${APP.code}/`,now=Date.now();
-  ['secret','act','dact','sus','pack','vote','ballots','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
+  ['secret','act','dact','pack','vote','ballots','reveal','chron','mem','cfg'].forEach(k=>u[b+k]=null);
   Object.keys(APP.PL).forEach(id=>{const pp=b+`players/${id}/`;u[pp+'alive']=true;u[pp+'ready']=false;u[pp+'shoot']=null;u[pp+'shootT']=null;u[pp+'shown']=null;u[pp+'spared']=null;u[pp+'novote']=null;u[pp+'lynched']=null});
   u[b+'createdAt']=now;u[b+'s']={phase:'lobby'};
   APP.skip=false;APP.goSleep=false;APP.closeV=false;APP.dropReq=null;APP.paused=false;APP.pauseHook=null;
-  APP.lv='';APP.susTxt='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.dayVotes=0;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
+  APP.lv='';APP.pre=null;APP.dayEnd=null;APP.dayRem=null;APP.dayVotes=0;APP.voteEnd=null;APP.voteRem=null;APP.voteAt=0;APP.secEnd=null;APP.secRem=null;APP.secAt=0;
   APP.timerSaid=0;APP.tickSaid=0;APP.timerDrawn=null;APP.stepSeen={};APP.LOG=[];APP.PUB=[];clearBots();
   await update(ref(db),u);
 }

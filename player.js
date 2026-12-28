@@ -57,7 +57,6 @@ export function drawPlayer(){
     const baseNc=step?stepCfg(p.role,S.step):null,dbl=!!(S.frenzy&&S.step==='lobo');
     const nc=baseNc&&dbl?{...baseNc,pick:2}:baseNc,ncx=step?stepTxt(p.role,S.step):null,grp=!!(nc&&nc.group),spent=p.spent||{};
     const mine=!!nc&&!(nc.once&&p.used)&&!exhausted(nc,spent),done=APP.ACT[me]&&APP.ACT[me].key===S.key;
-    const fake=step&&!mine&&!(APP.SUS[me]||{})[S.key];
     const grid=(sub,opts,extra='',hl=null)=>show(`${phase('moon',T('Es de noche'),`<p class="sub">${sub}</p>`)}${turnBar()}<div class="grid">${opts.map(x=>`<button data-t="${x.id}"${(Array.isArray(hl)?hl.includes(x.id):x.id===hl)?' class="on"':''}>${av(x.name)}<span class="nmx">${esc(x.name)}</span></button>`).join('')}</div>${extra}`);
     if(mine&&(grp||!done)){
       let sub=(dbl?T('Esta noche atacan a <b>dos víctimas</b> por la muerte del Lobo cachorro.')+' ':'')+esc(ncx.ask),opts=ncx.options?ncx.options.map(o=>({id:o.id,name:o.label})):nc.targets(me,A,ctxOf(p)),extra='';
@@ -100,13 +99,8 @@ export function drawPlayer(){
       on('ig',()=>act('ignite'));
       return;
     }
-    if(fake){
-      grid(T('Tocá a quien sospechás. Nadie más lo ve.'),A.filter(x=>x.id!==me));
-      $.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>set(ref(db,`rooms/${code}/sus/${me}/${S.key}`),b.dataset.t));
-      return;
-    }
     if(S.hunt){show(`${phase('target',T('Último disparo'),msgP(S.msg))}`);return}
-    show(`${phase('moon',T('Es de noche'),`<p class="sub">${T(step?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.')}</p>`,{br:1})}${p.info?`<div class="card infocard"><div class="ch"><span class="ch-l"><span class="ai">${ic('cards')}</span><p class="eyebrow" style="margin:0">${T('Resultado')}</p></span></div><p class="infotx">${esc(M(p.info))}</p>${trS(p.info)}</div>`:''}`);
+    show(`${phase('moon',T('Es de noche'),`<p class="sub">${T(mine&&done?'Listo. Esperá a que el narrador indique cerrar los ojos.':'Mantené los ojos cerrados.')}</p>`,{br:1})}${p.info?`<div class="card infocard"><div class="ch"><span class="ch-l"><span class="ai">${ic('cards')}</span><p class="eyebrow" style="margin:0">${T('Resultado')}</p></span></div><p class="infotx">${esc(M(p.info))}</p>${trS(p.info)}</div>`:''}`);
     return;
   }
   if(ph==='day'){
