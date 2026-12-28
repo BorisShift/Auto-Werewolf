@@ -29,7 +29,10 @@ export const IC={
   play:'<polygon points="6,4 20,12 6,20"/>'
 };
 export const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
-export const av=n=>`<span class="av">${esc((n||'?').trim().charAt(0).toUpperCase())}</span>`;
+/* Paleta curada de 12 tonos distintos: mismo color en todos los dispositivos según el nombre (sin depender del rol). */
+const AV_HUES=[8,28,46,98,152,178,206,232,266,294,326,350];
+const avHue=n=>{const s=String(n||'').split(' · ')[0].trim().toLowerCase();let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return AV_HUES[h%AV_HUES.length]};
+export const av=n=>`<span class="av" style="--ah:${avHue(n)}">${esc((n||'?').trim().charAt(0).toUpperCase())}</span>`;
 export const phase=(k,t,sub='',o={})=>`<div class="ph${o.cls?' '+o.cls:''}"><span class="phi${o.br?' br':''}">${ic(k)}</span><h1>${t}</h1>${sub}</div>`;
 export const chip=(t,c='')=>`<span class="chip ${c}">${av(t)}${esc(t)}</span>`;
 export const tiles=c=>`<div class="code">${[...c].map(x=>`<b>${x}</b>`).join('')}</div>`;
@@ -71,7 +74,7 @@ export function openCard(v){
 }
 
 export function voteNames(yes,no){
-  const col=(t,l,c)=>`<div><h3>${t} (${l.length})</h3><div class="chips">${l.length?l.map(n=>`<span class="chip np${c}">${esc(n)}</span>`).join(''):`<span class="sub">${T('Nadie')}</span>`}</div></div>`;
+  const col=(t,l,c)=>`<div><h3>${t} (${l.length})</h3><div class="chips">${l.length?l.map(n=>`<span class="chip${c}">${av(n)}${esc(n)}</span>`).join(''):`<span class="sub">${T('Nadie')}</span>`}</div></div>`;
   return `<div class="vn">${col(T('A favor'),yes,'')}${col(T('En contra'),no,' off')}</div>`;
 }
 export function voteBars(){
