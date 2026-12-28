@@ -32,7 +32,12 @@ export const IC={
   sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   layers:'<path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
   mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/>',
-  tv:'<rect x="2" y="5" width="20" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>'
+  tv:'<rect x="2" y="5" width="20" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  skull:'<circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v-2a2 2 0 0 1-2-2v-3a6 6 0 1 1 12 0v3a2 2 0 0 1-2 2v2"/><path d="M10 20v-2M14 20v-2"/>',
+  vote:'<path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7z"/><path d="M22 19H2"/>'
 };
 export const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
 /* Paleta curada de 12 tonos distintos: mismo color en todos los dispositivos según el nombre (sin depender del rol). */
@@ -70,7 +75,7 @@ export function genderSheet(){
   on('shx',close);document.getElementById('shx').focus();
 }
 
-export const rolesTable=()=>`<div class="card"><h2>${T('Roles de la partida')}</h2>${ls().map(x=>{const r=RT(APP.REV[x.id]);return `<div class="rowl"><span${x.alive?'':' style="opacity:.55"'}>${esc(x.name)}${x.alive?'':` <span class="tag">${T(G('eliminado','eliminada',x.g||''))}</span>`}</span><b>${r?`${emb(APP.REV[x.id],'sm')} ${esc(rn(APP.REV[x.id],x.g))}`:'…'}</b></div>`}).join('')}</div>`;
+export const rolesTable=()=>`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('cards')}</span><h2>${T('Roles de la partida')}</h2></span></div>${ls().map(x=>{const r=RT(APP.REV[x.id]);return `<div class="rowl"><span class="rl-p"${x.alive?'':' style="opacity:.55"'}>${av(x.name)}<span>${esc(x.name)}${x.alive?'':` <span class="tag">${T(G('eliminado','eliminada',x.g||''))}</span>`}</span></span><b>${r?`${emb(APP.REV[x.id],'sm')} ${esc(rn(APP.REV[x.id],x.g))}`:'…'}</b></div>`}).join('')}</div>`;
 export const endMsg=()=>APP.S.msg?msgP(APP.S.msg,' c'):'';
 
 export function openCard(v){
@@ -88,45 +93,45 @@ export function voteBars(){
   if(r.at!==APP.resAnim){APP.resAnim=r.at;APP.resSeen=Date.now();setTimeout(()=>hooks.draw(),1300)}
   const tot=Math.max(1,r.yes+r.no+r.miss),an=Date.now()-APP.resSeen<1200;
   const row=(l,v,c)=>`<span>${l}</span><div class="bar ${c}"><i style="width:${100*v/tot}%"></i></div><b>${v}</b>`;
-  return `<div class="card"><p class="eyebrow">${T('Resultado de la votación')}</p><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c">${T(r.out?G('{n} fue eliminado','{n} fue eliminada',r.g||''):'{n} se salva',{n:esc(r.t)})}</p></div>`;
+  return `<div class="card votecard"><div class="ch"><span class="ch-l"><span class="ai">${ic('vote')}</span><p class="eyebrow" style="margin:0">${T('Resultado de la votación')}</p></span></div><h2>${T('Votación contra {n}',{n:esc(r.t)})}</h2><div class="vr${an?' an':''}">${row(T('A favor'),r.yes,'')}${row(T('En contra'),r.no,'no')}${r.miss?row(T('Sin votar'),r.miss,'ms'):''}</div>${r.yn?voteNames(arr(r.yn),arr(r.nn)):''}<p class="verdict c ${r.out?'out':'safe'}">${T(r.out?G('{n} fue eliminado','{n} fue eliminada',r.g||''):'{n} se salva',{n:esc(r.t)})}</p></div>`;
 }
 export function liveVotes(){
   if(!APP.CFGR.openVote||!APP.VOTE||APP.VOTE.status!=='voting')return '';
   const vs=APP.VOTE.votes||{},by=v=>Object.keys(vs).filter(id=>vs[id]===v&&APP.PL[id]).map(id=>APP.PL[id].name);
   return voteNames(by(1),by(0));
 }
-export const pauseBanner=()=>APP.S&&APP.S.paused?`<div class="card c" style="padding:12px 16px"><span class="tag">${T('Partida en pausa')}</span><p class="sub" style="margin:6px 0 0">${T('La mesa pausó la partida.')}</p></div>`:'';
+export const pauseBanner=()=>APP.S&&APP.S.paused?`<div class="card pban"><span class="ai">${ic('pause')}</span><div class="pban-t"><b>${T('Partida en pausa')}</b><span>${T('La mesa pausó la partida.')}</span></div></div>`:'';
 export function turnBar(){
   const S=APP.S;if(!S)return '';
   if(S.paused)return pauseBanner();
   if(!S.tl||!S.key)return '';
   const t0=APP.stepSeen[S.key]||(APP.stepSeen[S.key]=Date.now()),rem=Math.max(0,S.tl-(Date.now()-t0)/1000);
-  return `<div class="bar tb"><i style="width:${Math.round(100*rem/S.tl)}%;animation:drain ${rem.toFixed(1)}s linear forwards"></i></div>`;
+  return `<div class="tbw"><div class="bar tb"><i style="width:${Math.round(100*rem/S.tl)}%;animation:drain ${rem.toFixed(1)}s linear forwards"></i></div></div>`;
 }
 export function deckView(){
   const d=APP.CFGR.deck;if(!d)return '';
-  return `<div class="card"><div class="ch"><h2>${T('Roles en juego')}</h2></div>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${esc(rn(k))}${c>1?` ×${c}`:''}</b><p class="sub">${esc(RT(k).desc)} <button class="more" data-info="${k}">${T('Ver reglas')}</button></p></div></div>`).join('')}</div>`;
+  return `<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('layers')}</span><h2>${T('Roles en juego')}</h2></span></div>${Object.entries(d).filter(([k])=>R[k]).map(([k,c])=>`<div class="deckr">${emb(k)}<div><b>${esc(rn(k))}${c>1?` ×${c}`:''}</b><p class="sub">${esc(RT(k).desc)} <button class="more" data-info="${k}">${T('Ver reglas')}</button></p></div></div>`).join('')}</div>`;
 }
-export const deckMini=()=>APP.CFGR.deck?`<div class="card"><p class="eyebrow">${T('Roles en juego')}</p><div class="deckmini">${Object.entries(APP.CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span>${emb(k,'sm')} ${esc(rn(k))}${c>1?` ×${c}`:''}</span>`).join('')}</div></div>`:'';
+export const deckMini=()=>APP.CFGR.deck?`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('layers')}</span><h2>${T('Roles en juego')}</h2></span></div><div class="deckmini">${Object.entries(APP.CFGR.deck).filter(([k])=>R[k]).map(([k,c])=>`<span class="dchip">${emb(k,'sm')}<span>${esc(rn(k))}</span>${c>1?`<b>×${c}</b>`:''}</span>`).join('')}</div></div>`:'';
 export function fallen(){
   const D=ls().filter(x=>!x.alive);if(!D.length)return '';
-  return `<div class="card"><div class="ch"><h2>${T('Eliminados')}</h2><span class="badge">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
+  return `<div class="card"><div class="ch"><span class="ch-l"><span class="ai mut">${ic('skull')}</span><h2>${T('Eliminados')}</h2></span><span class="badge mut">${D.length}</span></div><div class="chips">${D.map(x=>chip(shownName(x),'off')).join('')}</div></div>`;
 }
 export function readyCard(){
   const L=ls(),pend=L.filter(x=>!x.ready),r=L.length-pend.length,n=L.length;
-  return `<div class="card"><div class="ch"><h2>${T('Listos')}</h2><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar"><i style="width:${n?100*r/n:0}%"></i></div>${pend.length?`<p class="eyebrow" style="margin:14px 0 8px">${T('Faltan confirmar')}</p><div class="chips">${pend.map(x=>chip(x.name,x.online===false?'off':'')).join('')}</div>`:''}</div>`;
+  return `<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('check')}</span><h2>${T('Listos')}</h2></span><span class="badge">${T('{r} de {n}',{r,n})}</span></div><div class="bar lg"><i style="width:${n?100*r/n:0}%"></i></div>${pend.length?`<p class="eyebrow" style="margin:14px 0 8px">${T('Faltan confirmar')}</p><div class="chips">${pend.map(x=>chip(x.name,x.online===false?'off':'')).join('')}</div>`:''}</div>`;
 }
 export function pubView(){
   const L=arr(APP.S&&APP.S.pub);if(!L.length)return '';
   const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
-  return `<div class="card chron"><details><summary>${T('Historial de la partida')} <span class="badge" style="margin-left:6px">${L.length}</span></summary>${g.map(x=>`<p class="eyebrow" style="margin:12px 0 4px">${esc(M(x.h))}</p><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul>`).join('')}</details></div>`;
+  return `<details class="card acc"><summary><span class="ai">${ic('book')}</span><h2>${T('Historial de la partida')}</h2><span class="acc-meta">${L.length}</span></summary><div class="acc-body chron">${g.map(x=>`<p class="subh">${esc(M(x.h))}</p><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul>`).join('')}</div></details>`;
 }
 export function chronView(){
   const L=arr(APP.CHRON);if(!L.length)return '';
   const g=[];L.forEach(e=>{const k=JSON.stringify(e.h);if(!g.length||g[g.length-1].k!==k)g.push({k,h:e.h,t:[]});g[g.length-1].t.push(e.t)});
-  return `<div class="card chron"><h2>${T('Crónica de la partida')}</h2>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  return `<div class="card chron"><div class="ch"><span class="ch-l"><span class="ai">${ic('book')}</span><h2>${T('Crónica de la partida')}</h2></span></div>${g.map(x=>`<details open><summary>${esc(M(x.h))}</summary><ul>${x.t.map(t=>`<li>${esc(M(t))}${trS(t)}</li>`).join('')}</ul></details>`).join('')}</div>`;
 }
-export const simView=()=>SIM?`<div class="card sim"><div class="ch"><h2>${T('Vista de prueba')}</h2><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span${x.alive?'':' style="opacity:.5"'}>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role,x.g))}`:'—'}</b></div>`).join('')}</div>`:'';
+export const simView=()=>SIM?`<div class="card sim"><div class="ch"><span class="ch-l"><span class="ai">${ic('sliders')}</span><h2>${T('Vista de prueba')}</h2></span><span class="tag">${T('simulación')}</span></div>${ls().map(x=>`<div class="rowl"><span class="rl-p"${x.alive?'':' style="opacity:.5"'}>${av(x.name)}<span>${esc(x.name)}${x.bot?` <span class="tag">${T('bot')}</span>`:''}</span></span><b>${R[x.role]?`${emb(x.role,'sm')} ${esc(rn(x.role,x.g))}`:'—'}</b></div>`).join('')}</div>`:'';
 
 export const vSay=()=>APP.VOTE?(APP.VOTE.status==='second'?mk('vcall',{o:APP.PL[APP.VOTE.opener]?.name||'?',t:APP.PL[APP.VOTE.target]?.name||'?'}):mk('vopen',{t:APP.PL[APP.VOTE.target]?.name||'?'})):null;
 export const timeUp=()=>APP.S.until&&!APP.S.paused&&Date.now()>=APP.S.until&&!APP.VOTE?msgP(mk('dtime'),' sm'):'';

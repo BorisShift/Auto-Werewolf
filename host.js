@@ -212,7 +212,7 @@ export function drawHost(){
     if(!document.getElementById('pl')){
       $.innerHTML=`<div class="cols lt"><div>
       <div class="card joincard"><p class="eyebrow">${T('Código de la sala')}</p>${tiles(APP.code)}<div class="qr" id="qr" role="img" aria-label="${T('Código QR para entrar a la sala')}"></div><p class="sub">${T('Cada jugador escanea el QR con la cámara del celular, o entra con este código.')}</p></div>
-      <div class="card"><div class="ch"><h2>${T('Jugadores')}</h2><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
+      <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Jugadores')}</h2></span><span class="badge" id="cnt"></span></div><div class="chips" id="pl"></div></div>
       <div class="card projcard"><span class="ai">${ic('tv')}</span><div class="pt"><h2>${T('Vista para el proyector')}</h2><p>${T('Solo muestra la partida, sin controles ni roles secretos. Abrila en la computadora conectada al proyector.')}</p></div><a class="btn alt" href="${esc(viewURL())}" target="_blank" rel="noopener">${T('Abrir la vista para el proyector')}</a></div>
       ${SIM?`<div class="card sim"><div class="ch"><h2>${T('Simulación')}</h2><span class="tag">${T('prueba')}</span></div><p class="sub">${T('Los bots juegan solos y eligen al azar. Podés mezclarlos con jugadores reales.')}</p>
         <div class="grid"><button id="b1">${T('Agregar 1 bot')}</button><button id="b5">${T('Agregar 5 bots')}</button></div>
@@ -302,11 +302,14 @@ export function drawHost(){
     return;
   }
   if(p==='roles'){
-    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}${readyCard()}${deckMini()}${simView()}`;return;
+    $.innerHTML=`${phase('cards',T('Repartiendo roles'),`<p class="sub">${T('Cada jugador mira su carta en su celular y confirma.')}</p>`,{br:1})}<div class="cols"><div>${readyCard()}</div><div>${deckMini()}</div></div>${simView()}`;return;
   }
   if(p==='night'){
     const off=alive().filter(x=>x.online===false).map(x=>x.name);
-    $.innerHTML=`${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}${off.length?`<div class="card"><div class="ch"><h2>${ic('wifi')} ${T('Sin conexión')}</h2></div><p class="sub">${esc(off.join(', '))}. ${T(APP.CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.')}</p></div>`:''}${S.step||S.hunt?`<div class="center" style="gap:10px;flex-wrap:wrap"><button class="btn alt" id="pz" style="width:auto;min-width:170px">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button><button class="btn alt" id="sk" style="width:auto;min-width:190px">${T('Saltar este turno')}</button></div>`:''}${simView()}`;
+    $.innerHTML=`<div class="nstage">${phase('moon',T('Noche {n}',{n:S.n||''}),msgP(S.msg),{br:1})}${turnBar()}
+    ${off.length?`<div class="card warncard"><div class="ch"><span class="ch-l"><span class="ai warn">${ic('wifi')}</span><h2>${T('Sin conexión')}</h2></span><span class="badge warn">${off.length}</span></div><p class="sub">${esc(off.join(', '))}. ${T(APP.CFGR.turn?'Si no vuelven, su turno se omite al terminar el tiempo.':'Si no vuelven, la partida espera.')}</p></div>`:''}
+    ${S.step||S.hunt?`<div class="hdock"><button class="btn alt" id="pz">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button><button class="btn alt" id="sk">${T('Saltar este turno')}</button></div>`:''}
+    </div>${simView()}`;
     on('pz',()=>hooks.togglePause());on('sk',()=>{APP.skip=true;ping()});return;
   }
   if(p==='day'){
@@ -316,17 +319,17 @@ export function drawHost(){
     $.innerHTML=`${phase('sun',T('Día {n}',{n:S.n||''}),msgP(S.msg))}
     ${S.paused?pauseBanner():''}
     <div class="cols"><div>
-    ${hasTmr?`<div class="card tmr"><span><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}${S.paused?` · <span class="tag">${T('En pausa')}</span>`:''}</p></span><b id="tmr"></b></div>${timeUp()}`:''}
-    ${VOTE?`<div class="card"><div class="ch"><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
+    ${hasTmr?`<div class="card tmr"><div class="tmr-l"><span class="ai">${ic('clock')}</span><div><p class="eyebrow" style="margin:0">${T('Tiempo de debate')}${S.paused?` · <span class="tag">${T('En pausa')}</span>`:''}</p></div></div><b id="tmr"></b></div>${timeUp()}`:''}
+    ${VOTE?`<div class="card votecard"><div class="ch"><span class="ch-l"><span class="ai">${ic('vote')}</span><p class="eyebrow" style="margin:0">${T(VOTE.status==='second'?'Pedido de votación':'Votación en curso')}</p></span>${hasStmr?`<span class="badge" id="stmr"></span>`:hasVtmr?`<span class="badge" id="vtmr"></span>`:''}</div><h2>${T('Votación contra {n}',{n:nm(VOTE.target)})}</h2>${msgP(vSay(),' sm')}${VOTE.status==='second'?'':`<p class="sub">${T('Votos: {a} de {b}.',{a:nv,b:V.length})}${off?' '+T('Sin conexión: {n} (no se los espera).',{n:off}):''}</p>`}${VOTE.status==='voting'?`<div class="bar lg"><i style="width:${100*nv/Math.max(1,V.length)}%"></i></div>${liveVotes()}<button class="btn alt" id="cl">${T('Cerrar votación con los votos actuales')}</button>`:`<button class="btn alt" id="cx">${T('Cancelar votación')}</button>`}</div>`:''}
     ${voteBars()}
-    ${S.hunt?`${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button>`:''}
-    <div class="mzact"><button class="btn" id="zz" ${VOTE||S.hunt||S.paused?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button><button class="btn alt" id="pz">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button></div>
-    ${slp&&!VOTE&&!S.hunt?`<p class="sub c" style="font-size:13px;margin-top:8px">${T('Quieren ir a dormir: {a} de {b}',{a:slp,b:A.length})}</p>`:''}
+    ${S.hunt?`<div class="card huntcard"><div class="ch"><span class="ch-l"><span class="ai warn">${ic('target')}</span><h2>${T('Último disparo')}</h2></span></div>${turnBar()}<button class="btn alt" id="sk">${T('Saltar disparo')}</button></div>`:''}
+    <div class="card dayctrl"><div class="mzact"><button class="btn" id="zz" ${VOTE||S.hunt||S.paused?'disabled':''}>${ic('moon')}${T('Ir a dormir')}</button><button class="btn alt" id="pz">${ic(APP.paused?'play':'pause')}${T(APP.paused?'Reanudar':'Pausar')}</button></div>
+    ${slp&&!VOTE&&!S.hunt?`<div class="slpbar">${ic('moon')}<span>${T('Quieren ir a dormir: {a} de {b}',{a:slp,b:A.length})}</span></div>`:''}</div>
     </div><div>
-    <div class="card"><div class="ch"><h2>${T('Siguen en pie')}</h2><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
+    <div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('users')}</span><h2>${T('Siguen en pie')}</h2></span><span class="badge">${A.length}</span></div><div class="chips">${A.map(x=>x.online===false&&!S.hunt?`<span class="chip off">${av(x.name)}${esc(shownName(x))}<button class="x" data-drop="${x.id}" aria-label="${T('Retirar a {n} por abandono',{n:esc(x.name)})}">${ic('x')}</button></span>`:chip(shownName(x),x.online===false?'off':'')).join('')}</div></div>
     ${fallen()}
     ${pubView()}
-    ${S.sus?`<div class="card"><h2>${T('Sospechas de la noche')}</h2><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
+    ${S.sus?`<div class="card"><div class="ch"><span class="ch-l"><span class="ai">${ic('eyeoff')}</span><h2>${T('Sospechas de la noche')}</h2></span></div><p class="sub">${T('Lo que marcó el pueblo con los ojos cerrados: {s}',{s:esc(S.sus)})}</p></div>`:''}
     ${deckMini()}${simView()}
     </div></div>`;
     on('pz',()=>hooks.togglePause());on('sk',()=>{APP.skip=true;ping()});on('zz',()=>{APP.goSleep=true;ping()});
@@ -340,7 +343,7 @@ export function drawHost(){
     return;
   }
   if(p==='end'){
-    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win'})}<div class="cols"><div>${rolesTable()}<button class="btn" id="rm">${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button>${dlBtn()}</div><div>${chronView()}</div></div>`;
+    $.innerHTML=`${phase('trophy',winText(S.winner),endMsg(),{cls:'win',br:1})}<div class="cols"><div>${rolesTable()}<div class="endact"><button class="btn" id="rm">${ic('repeat')}${T('Revancha')} <small>${T('(mismos jugadores)')}</small></button>${dlBtn()}</div></div><div>${chronView()}</div></div>`;
     on('rm',e=>{e.currentTarget.disabled=true;hooks.rematch()});on('dl',downloadChron);
   }
 }
