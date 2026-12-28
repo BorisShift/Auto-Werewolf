@@ -679,3 +679,28 @@ test('encodeDeck y parseDeck: codifican y validan mazos compartidos', ()=>{
   assert.equal(parseDeck('0.vidente'),null);
   assert.equal(parseDeck('abc'),null);
 });
+
+test('Lobo cachorro: actúa con la manada y al morir activa frenzy', async ()=>{
+  assert.ok(actsIn('lobo_cachorro','lobo'));
+  assert.equal(DAYFX.holy(p('c','cura'),p('lc','lobo_cachorro')).dies,'lc');
+  let fired=false;
+  const r=await deathChain([p('lc','lobo_cachorro'),p('w','lobo'),p('v','aldeano')],[{id:'lc',cause:'lynch'}],{frenzy:()=>{fired=true}});
+  assert.equal(fired,true);
+  assert.deepEqual(r.frenzy,['lc']);
+  const rDrop=await deathChain([p('lc','lobo_cachorro'),p('w','lobo')],[{id:'lc',cause:'drop'}]);
+  assert.equal(rDrop.frenzy,undefined);
+});
+
+test('Flautista: encanta vivos, admite 1 objetivo si solo queda uno y gana cuando todos los demás están encantados', ()=>{
+  const A=[p('f','flautista'),p('a','aldeano'),p('b','lobo')];
+  assert.deepEqual(R.flautista.night.targets('f',A,{charmed:['a']}).map(x=>x.id),['b']);
+  assert.ok(validChoice(R.flautista.night,'b','f',A,{charmed:['a']}));
+  assert.ok(validChoice(R.flautista.night,['a','b'],'f',A,{}));
+  const res=resolveNight([
+    {type:'charm',t:['a','b'],prio:20,by:'flautista',who:['f']},
+    {type:'kill',t:'a',prio:30,by:'lobo',who:['b']}
+  ],{f:'flautista',a:'aldeano',b:'lobo'});
+  assert.deepEqual(res.charmed,['b']);
+  assert.equal(winner([p('f','flautista'),p('a','aldeano',true,{charmed:true}),p('b','lobo',true,{charmed:false})]),null);
+  assert.equal(winner([p('f','flautista'),p('a','aldeano',true,{charmed:true}),p('b','lobo',true,{charmed:true})]),'flautista');
+});
