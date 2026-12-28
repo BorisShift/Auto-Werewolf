@@ -26,11 +26,12 @@ function roleCard(k){
     <button class="more" data-info="${k}">${T('Ver reglas')}</button></div></div></div>`;
 }
 function rolesPicker(){
-  return `<div class="card" id="rp"><div class="rphead"><h2>${T('Roles')}</h2><p class="sub" id="rsum"></p></div><div class="bal" id="bal"></div>
+  return `<details class="card acc" data-acc="roles" id="rp"${openAcc.roles?' open':''}><summary><span class="ai">${ic('cards')}</span><h2>${T('Roles')}</h2><span class="acc-meta ac" id="rpMeta"></span></summary>
+  <div class="acc-body"><p class="sub" id="rsum" style="margin-top:10px"></p><div class="bal" id="bal"></div>
   ${roleGroups().map(g=>`<details class="rsec" data-rg="${g.id}"${openGroups[g.id]?' open':''}><summary><span>${g.t}</span><span class="cnt" data-gc="${g.id}"></span></summary>
     ${g.id==='lobos'?`<div class="rbase">${emb('lobo')}<div class="rb"><b>${T('Lobos comunes')}</b><p>${esc(RT('lobo').desc)} <button class="more" data-info="lobo">${T('Ver reglas')}</button></p></div><span class="step"><button id="wm" aria-label="${T('Un lobo menos')}">−</button><b id="wv">${CFG.wolves}</b><button id="wp" aria-label="${T('Un lobo más')}">+</button></span></div>`:''}
     <div class="rgrid">${g.ks.map(roleCard).join('')}</div></details>`).join('')}
-  <p class="sub">${T('Los lugares que sobran se completan con')} <button class="more" data-info="aldeano">${T('Aldeanos')}</button>.</p></div>`;
+  <p class="sub">${T('Los lugares que sobran se completan con')} <button class="more" data-info="aldeano">${T('Aldeanos')}</button>.</p></div></details>`;
 }
 function refreshRoles(){
   const rp=document.getElementById('rp');if(!rp)return;
@@ -41,7 +42,8 @@ function refreshRoles(){
   });
   roleGroups().forEach(g=>{const n=g.ks.reduce((s,k)=>s+(CFG.roles[k]||0),0)+(g.id==='lobos'?CFG.wolves:0),el=rp.querySelector(`[data-gc="${g.id}"]`);if(el)el.textContent=n?T(n>1?'{n} elegidos':'{n} elegido',{n}):''});
   const wv=document.getElementById('wv');if(wv)wv.textContent=CFG.wolves;
-  const n=ls().length,sp=spList(),lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-CFG.wolves-sp.length),err=setupText(setupIssue(n,CFG.wolves,sp)),s=document.getElementById('rsum');
+  const n=ls().length,sp=spList(),tot=CFG.wolves+sp.length,lw=CFG.wolves+sp.filter(k=>R[k].team==='lobos').length,ald=Math.max(0,n-tot),err=setupText(setupIssue(n,CFG.wolves,sp)),s=document.getElementById('rsum');
+  const rm=document.getElementById('rpMeta');if(rm)rm.textContent=T(tot===1?'{n} elegido':'{n} elegidos',{n:tot});
   if(s)s.innerHTML=`${rolesSummary(n,lw,sp.length,ald)}${err?` <span class="err">${esc(err)}</span>`:''}`;
   const bl=document.getElementById('bal');
   if(bl){
