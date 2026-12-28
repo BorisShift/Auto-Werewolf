@@ -685,7 +685,8 @@ const EN={
   'Rociados con gasolina: <b>{n}</b>':'Doused in gasoline: <b>{n}</b>',
   'Esta noche la manada eligió a <b>{n}</b>. Podés infectarlo para convertirlo en lobo.':'Tonight the pack chose <b>{n}</b>. You can infect them to turn them into a werewolf.',
   'Infectar a {n} (se convierte en lobo)':'Infect {n} (turns into a werewolf)',
-  'Prender fuego (1 rociado)':'Ignite (1 doused)','Prender fuego ({n} rociados)':'Ignite ({n} doused)'
+  'Prender fuego (1 rociado)':'Ignite (1 doused)','Prender fuego ({n} rociados)':'Ignite ({n} doused)',
+  'Hay una nueva versión disponible.':'A new version is available.','Actualizar':'Update','Cerrar aviso':'Dismiss'
 };
 
 /* Para las pruebas (tests/i18n.test.mjs). */

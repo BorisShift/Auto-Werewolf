@@ -65,19 +65,32 @@ export const AMB=(()=>{
       if(ctx.state==='suspended')ctx.resume();
     }catch(e){}
   }
-  function stopBed(){
+  const XFADE=2.4,STEPS=32;
+  const fadeCurve=(from,to)=>{const c=new Float32Array(STEPS);for(let i=0;i<STEPS;i++){const x=i/(STEPS-1);c[i]=to>from?from+(to-from)*Math.sin(x*Math.PI/2):to+(from-to)*Math.cos(x*Math.PI/2)}return c};
+  function ramp(g,to,dur){
+    const t=ctx.currentTime,from=Math.max(0,g.gain.value);
+    g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(from,t);
+    try{g.gain.setValueCurveAtTime(fadeCurve(from,to),t,dur)}catch(e){g.gain.linearRampToValueAtTime(to,t+dur)}
+  }
+  function stopBed(dur=XFADE){
     if(!cur)return;const c=cur;cur=null;const t=ctx.currentTime;
-    c.g.gain.cancelScheduledValues(t);c.g.gain.setTargetAtTime(0,t,.6);setTimeout(()=>{try{c.s.stop()}catch(e){}},3000);
+    ramp(c.g,0,dur);
+    try{c.s.stop(t+dur+.08)}catch(e){setTimeout(()=>{try{c.s.stop()}catch(e2){}},dur*1000+150)}
   }
   async function setMode(m,force){
     if(m===mode&&!force)return;mode=m;if(!ctx)return;
     const k={night:'fondo-noche',day:'fondo-dia',end:'fondo-final'}[m];
+    if(k&&cur&&cur.k===k&&!force)return;
     const b=k?await load(k):null;
     if(mode!==m)return;
-    stopBed();
+    const had=!!cur;
+    stopBed(XFADE);
     if(b){
       const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;s.loop=true;
-      g.gain.value=0;g.gain.setTargetAtTime(SND[k].vol,ctx.currentTime,.8);s.connect(g);g.connect(bed);s.start();cur={s,g};
+      g.gain.setValueAtTime(0,ctx.currentTime);
+      s.connect(g);g.connect(bed);s.start();
+      ramp(g,SND[k].vol,had?XFADE:1.4);
+      cur={s,g,k};
     }
   }
   async function fx(k){

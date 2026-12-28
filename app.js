@@ -184,7 +184,29 @@ function refreshInstall(){
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;refreshInstall()});
 window.addEventListener('appinstalled',()=>{installEv=null;refreshInstall()});
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker',e));
+let swWait=null,swReload=false,swChk=0;
+function showUpdate(w){
+  if(!w)return;
+  swWait=w;
+  const el=document.getElementById('upd');if(!el)return;
+  el.innerHTML=`<span>${T('Hay una nueva versión disponible.')}</span><button type="button" class="upb" id="upGo">${T('Actualizar')}</button><button type="button" class="upx" id="upNo" aria-label="${T('Cerrar aviso')}">${ic('x')}</button>`;
+  el.hidden=false;void el.offsetWidth;el.classList.add('on');
+  on('upGo',()=>{swReload=true;if(swWait)swWait.postMessage({type:'SKIP_WAITING'})});
+  on('upNo',()=>{el.classList.remove('on');setTimeout(()=>{el.hidden=true},300)});
+}
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReload){swReload=false;location.reload()}});
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    if(reg.waiting)showUpdate(reg.waiting);
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing;if(!nw)return;
+      nw.addEventListener('statechange',()=>{if(nw.state==='installed'&&navigator.serviceWorker.controller)showUpdate(nw)});
+    });
+    document.addEventListener('visibilitychange',()=>{
+      if(document.visibilityState==='visible'&&Date.now()-swChk>600000){swChk=Date.now();reg.update().catch(()=>{})}
+    });
+  }).catch(e=>console.warn('Service worker',e));
+}
 
 /* ---------- Pausa y redibujo ---------- */
 function togglePause(){

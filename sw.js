@@ -4,7 +4,7 @@
    - Librerías de Firebase, la del QR y fuentes (tienen la versión en la dirección y no cambian): primero la copia guardada.
    - Todo lo demás (la base de datos en tiempo real, App Check, reCAPTCHA) no se toca.
    Al cambiar la lista de archivos o la estrategia, subí el número de VERSION para que se renueve la caché. */
-const VERSION='auto-werewolf-v17';
+const VERSION='auto-werewolf-v18';
 const SHELL=['./','./index.html','./styles.css','./app.js','./state.js','./ui.js','./bots.js','./host.js','./player.js','./view.js','./firebase.js','./audio.js','./speech.js','./summary.js','./engine.js','./i18n.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
 const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/ajax\/libs\/qrcode-generator\/)/;
 /* Librería del QR de la mesa: se guarda al instalar, así el QR aparece aunque la mesa pierda la conexión.
@@ -12,7 +12,10 @@ const CDN=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|
 const QR='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).then(()=>c.add(QR).catch(()=>{}))).then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL).then(()=>c.add(QR).catch(()=>{}))));
+});
+self.addEventListener('message',e=>{
+  if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting();
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));

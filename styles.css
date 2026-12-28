@@ -278,6 +278,14 @@ body.view .slpbar{margin-top:14px;padding:10px 14px}
 #dth .dt-c{color:#c9b8a8;font-size:clamp(16px,2.2vw,22px);margin:8px 0 18px;animation:dtn 2.2s ease both}
 @keyframes dtn{from{opacity:0;letter-spacing:.3em;filter:blur(8px)}to{opacity:1;filter:none}}
 
+/* ---------- Aviso de nueva versión (PWA) ---------- */
+#upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:11;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;border-radius:999px;background:var(--pane);color:var(--fg);border:1px solid color-mix(in srgb,var(--ac) 45%,var(--line2));box-shadow:0 12px 32px rgba(0,0,0,.42);font-size:13.5px;font-weight:500;transform:translate(-50%,24px);opacity:0;transition:transform .28s cubic-bezier(.3,.7,.3,1),opacity .25s}
+#upd[hidden]{display:none}
+#upd.on{transform:translate(-50%,0);opacity:1}
+#upd .upb{padding:6px 14px;border-radius:999px;border:0;background:var(--ac);color:var(--acfg);font-size:13px;font-weight:700;white-space:nowrap}
+#upd .upx{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mut)}
+#upd .upx:hover{background:var(--line2);color:var(--fg)}
+
 /* ---------- Aviso de conexión ---------- */
 #off{position:fixed;top:0;left:0;right:0;z-index:8;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;text-align:center;font-size:14px;font-weight:600;background:#a32d2d;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.3);transform:translateY(-100%);visibility:hidden;transition:transform .35s,visibility 0s .35s}
 #off.on{transform:none;visibility:visible;transition:transform .35s}
