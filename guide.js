@@ -21,7 +21,7 @@ const GUIDE={
         <p class="eyebrow">El juego</p>
         <h3>¿De qué trata Werewolf?</h3>
         <p><b>Werewolf</b> (también conocido como <i>Los Hombres Lobo de Castronegro</i> o <i>Mafia</i>) es un juego de <b>deducción social en grupo</b> para 5 o más jugadores. Al comienzo de la partida, cada persona recibe en secreto un rol que pertenece a un bando. Nadie sabe quién es quién… salvo los lobos, que se conocen entre sí.</p>
-        <p>La partida alterna entre <b>Noches</b> (donde todos cierran los ojos y los roles especiales actúan en silencio) y <b>Días</b> (donde el pueblo despierta, descubre qué ocurrió y debate cara a cara para decidir a quién eliminar por votación).</p>
+        <p>La partida alterna entre <b>Noches</b>, donde todos cierran los ojos y los roles especiales actúan en silencio, y <b>Días</b>, donde el pueblo despierta, descubre qué ocurrió y debate cara a cara para decidir a quién eliminar por votación.</p>
       </div>
 
       <div class="gsec">
@@ -36,12 +36,12 @@ const GUIDE={
           <div class="gmini">
             <span class="gtag lobos">Lobos</span>
             <b>Cazar sin ser descubiertos</b>
-            <p>Cada noche eligen una víctima en secreto; de día fingen ser inocentes. Ganan cuando su bando (incluidos aliados como el Esbirro o Silenciador) iguala o supera la mitad de los vivos y no queda ningún solitario vivo.</p>
+            <p>Cada noche eligen una víctima en secreto; de día fingen ser inocentes. Ganan cuando su bando (incluidos aliados) iguala o supera la mitad de los vivos y no queda ningún solitario vivo.</p>
           </div>
           <div class="gmini">
             <span class="gtag solo">Solitarios y Neutrales</span>
             <b>Jugar su propia partida</b>
-            <p>Los <b>solitarios</b> (Asesino en serie, Pirómano, Flautista) impiden que ganen los demás mientras viven y buscan su propia victoria. Los <b>neutrales</b> (Curtidor, Verdugo) ganan al instante si cumplen su objetivo específico.</p>
+            <p>Los <b>solitarios</b> impiden que ganen los demás mientras viven y buscan su propia victoria. Los <b>neutrales</b> ganan al instante si cumplen su objetivo específico.</p>
           </div>
           <div class="gmini">
             <span class="gtag love">Amantes</span>
@@ -56,8 +56,8 @@ const GUIDE={
         <h3>El ciclo Noche y Día</h3>
         <ol class="gsteps">
           <li><b>Reparto secreto:</b> cada jugador mira su rol sin que nadie vea su pantalla.</li>
-          <li><b>La Noche:</b> todos cierran los ojos. El narrador va llamando por orden a los roles activos (primero los de primera noche como Doble, Perro lobo, Niño salvaje o Cupido; luego bloqueos, ataques de la manada, protecciones, investigaciones y solitarios).</li>
-          <li><b>El Amanecer:</b> todos abren los ojos. Se revelan los eliminados de la noche (y su causa de muerte) y los jugadores revisan si tienen novedades privadas en su carta.</li>
+          <li><b>La Noche:</b> todos cierran los ojos. El narrador va llamando por orden a los roles activos: primero los de primera noche como Niño salvaje o Cupido; luego bloqueos, ataques de la manada, protecciones, investigaciones y solitarios.</li>
+          <li><b>El Amanecer:</b> todos abren los ojos. Se revelan los eliminados de la noche con su causa de muerte y los jugadores revisan si tienen novedades privadas en su carta.</li>
           <li><b>El Día (Debate y Votación):</b> el pueblo conversa libremente, acusa, se defiende y contrasta pistas. Cualquiera puede pedir una votación contra un sospechoso; si otra persona la secunda, todos votan <i>A favor</i> o <i>En contra</i>. Para eliminar a alguien hace falta <b>mayoría absoluta</b> de los votos vivos.</li>
           <li><b>Volver a dormir:</b> cuando terminan de debatir o votar, el pueblo pasa a la siguiente noche hasta que un bando cumpla su condición de victoria.</li>
         </ol>
@@ -77,7 +77,7 @@ const GUIDE={
       <div class="gsec">
         <p class="eyebrow">Qué resuelve Auto-Werewolf</p>
         <h3>Un narrador automático para jugar sin que nadie quede afuera</h3>
-        <p>En una partida tradicional alguien tiene que sacrificarse como narrador y no puede jugar. <b>Auto-Werewolf</b> automatiza todo: narra con voz (en español o inglés), reparte roles en secreto a cada celular, gestiona los turnos nocturnos, resuelve automáticamente todas las interacciones complejas (protecciones, guardaespaldas, venenos, enamorados, disparos del Cazador, conversiones y silenciamientos), reproduce música ambiental con transiciones suaves y guarda una crónica completa al final.</p>
+        <p>En una partida tradicional alguien tiene que sacrificarse como narrador y no puede jugar. <b>Auto-Werewolf</b> automatiza todo: narra con voz, reparte roles en secreto a cada celular, gestiona los turnos nocturnos, resuelve automáticamente todas las interacciones complejas (como protecciones, guardaespaldas, venenos, enamorados, etc), reproduce música ambiental con transiciones suaves y guarda una crónica completa al final.</p>
       </div>
 
       <div class="gsec">
@@ -97,7 +97,7 @@ const GUIDE={
           <div class="gmini">
             <span class="gtag solo">3. Proyector (Opcional)</span>
             <b>Vista pública para TV o pantalla grande</b>
-            <p>Desde el lobby de la mesa podés abrir la <i>«Vista para el proyector»</i> (enlace <code>?ver=ABCD</code>). Muestra código QR, jugadores, temporizador, votaciones, cortinillas sincronizadas de anochecer/amanecer y la revelación dramática de muertes, con controles de tamaño de texto (<b>A− / A+</b>) y pantalla completa, sin mostrar jamás controles ni roles secretos.</p>
+            <p>Desde el lobby de la mesa podés abrir la <i>«Vista para el proyector»</i>. Muestra código QR, jugadores, temporizador, votaciones, cortinillas sincronizadas de anochecer/amanecer y la revelación dramática de muertes, con controles de tamaño de texto y pantalla completa, sin mostrar jamás controles ni roles secretos.</p>
           </div>
         </div>
       </div>
@@ -106,10 +106,10 @@ const GUIDE={
         <p class="eyebrow">Antes de empezar (en la mesa)</p>
         <h3>Configuración de la sala</h3>
         <ul class="glist-b">
-          <li><b>Reglas de la partida:</b> menú desplegable para activar/ajustar <i>Doctor no repite objetivo</i>, <i>Primera noche sin ataques</i>, <i>Revelar el rol de cada eliminado</i>, <i>Votación a la vista</i> (en vivo) o secreta, <i>Votaciones máximas por día</i>, tiempos límite por turno nocturno, para secundar, para votar y temporizador opcional de debate.</li>
-          <li><b>Mazos guardados y compartibles:</b> incluye mazos listos (<i>Clásico</i>, <i>Intermedio</i>, <i>Avanzado</i>, <i>Caos</i>), permite guardar tus propios mazos, exportarlos/importarlos en JSON y compartir cualquier mazo con un enlace directo (<code>?mazo=...</code>).</li>
-          <li><b>Roles e indicador de equilibrio:</b> elegí cuántos lobos comunes y qué roles especiales incluir (tocando <i>Ver reglas</i> en cualquiera). El medidor de equilibrio estima en tiempo real si el mazo favorece a los lobos, a la aldea o está parejo.</li>
-          <li><b>Narrador y Sonido:</b> elegí idioma, subtítulos bilingües debajo de cada mensaje, voz del sistema (se recomiendan voces neurales como las de Microsoft Edge), velocidad de lectura y volúmenes independientes para música ambiental y efectos.</li>
+          <li><b>Reglas de la partida:</b> menú desplegable para activar/ajustar diversas reglas que cambian el modo de jugar la partida.</li>
+          <li><b>Mazos guardados y compartibles:</b> incluye mazos prefabricados y permite guardar tus propios mazos, exportarlos/importarlos en un archivo JSON y compartir cualquier mazo con un enlace directo.</li>
+          <li><b>Roles e indicador de equilibrio:</b> elegí cuántos lobos comunes y qué roles especiales incluir. El medidor de equilibrio estima en tiempo real si el mazo favorece a los lobos, a la aldea o está parejo.</li>
+          <li><b>Narrador y Sonido:</b> elegí idioma, subtítulos bilingües debajo de cada mensaje, voz del sistema (se recomiendan voces neurales como las que brinda Microsoft Edge), velocidad de lectura y volúmenes independientes para música ambiental y efectos.</li>
         </ul>
       </div>
 
